@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokerKTrainer — GTO Poker Solver &amp; Trainer</title>
+<meta name="description" content="Local GTO Texas Hold'em solver and interactive trainer powered by a zero-unsafe Rust gateway and C++20 Discounted CFR engine.">
+<meta name="theme-color" content="#0a0b0e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/pokerktrainer.css">
+<script>
+  // Theme before first paint: saved choice, else the system preference.
+  try { const t = localStorage.getItem("ws-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none">
+        <rect width="64" height="64" rx="16" fill="#0E1117"/>
+        <path d="M32 13C24 22.5 16 28.4 16 36.2C16 42.1 20.4 46 25.5 46C28.3 46 30.6 44.7 32 42.7C33.4 44.7 35.7 46 38.5 46C43.6 46 48 42.1 48 36.2C48 28.4 40 22.5 32 13Z" fill="#5E72FF"/>
+        <path d="M27.5 51H36.5L33.4 44.2H30.6L27.5 51Z" fill="#5E72FF"/>
+        <path d="M28.2 28.5V39.5M28.2 34L35.4 28.5M30.9 32L36 39.5" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>
+    PokerKTrainer
+  </div>
+  <nav class="views" role="tablist" aria-label="Workspace views">
+    <button class="view-tab" data-view="build" role="tab">Build</button>
+    <button class="view-tab" data-view="study" role="tab">Analyze</button>
+    <button class="view-tab" data-view="drill" role="tab">Train</button>
+    <button class="view-tab" data-view="jobs" role="tab">Queue</button>
+    <button class="view-tab" data-view="settings" role="tab">Settings</button>
+  </nav>
+  <div class="topbar-spacer"></div>
+  <button id="pk-cmd-trigger" class="pk-cmd-trigger" type="button" title="Command Palette (⌘K)">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span class="pk-cmd-label">Search</span>
+    <span class="pk-kbd">⌘K</span>
+  </button>
+  <button id="pk-btn-equity" class="pk-cmd-trigger" type="button" title="Rust Equity Lab (⌘E)">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+    <span class="pk-cmd-label">Equity</span>
+    <span class="pk-kbd">⌘E</span>
+  </button>
+  <button id="pk-rust-pill" class="pk-rust-pill" type="button" title="Hardened Rust Gateway Telemetry">
+    <span class="pk-rust-dot" aria-hidden="true"></span>
+    <span class="pk-rust-label">Rust Safe</span>
+  </button>
+  <button id="solve-pill" class="solve-pill" title="Solver status">
+    <span class="dot"></span><span id="pill-text">Idle</span>
+    <svg id="pill-spark" class="spark" viewBox="0 0 60 18" preserveAspectRatio="none"></svg>
+  </button>
+  <button id="btn-open" class="btn ghost">Open</button>
+  <button id="btn-save" class="btn ghost">Save</button>
+  <button id="btn-theme" class="icon-btn" title="Toggle light / dark" aria-label="Toggle theme">
+    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.4 5.4 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8A9 9 0 0 0 12 3z"/></svg>
+  </button>
+</header>
+
+<!-- ============================== BROWSE ============================== -->
+<main id="view-study" class="view">
+  <section class="linebar">
+    <div id="board" class="board"></div>
+    <div id="path" class="path"></div>
+    <div id="potinfo" class="potinfo"></div>
+  </section>
+
+  <section class="study">
+    <div class="study-main">
+      <div class="node-head">
+        <div id="node-title" class="node-title"></div>
+        <span id="variant-tag" class="tag busy hidden">Custom sizes</span>
+        <button id="btn-restore" class="btn small hidden" title="Show the original solve again">Restore original</button>
+        <span id="rs-busy" class="tag busy hidden"></span>
+        <span id="live-tag" class="tag hidden"></span>
+        <button id="btn-resolve" class="btn small hidden" title="Solve from here with other sizes, or find the best ones">Sizes…</button>
+        <button id="btn-further" class="btn small hidden" title="Continue solving the tree from this node down (changes its strategies in memory)">Solve further…</button>
+        <span id="lock-tag" class="tag lock hidden" title="This strategy is a lock you set, not a solver output">Locked</span>
+        <button id="btn-lock" class="btn small hidden" title="Set this player's strategy here by hand and lock it">Lock…</button>
+        <button id="btn-drill" class="btn small hidden">Drill here</button>
+        <span id="drill-lock-seat" class="tag lock hidden"></span>
+        <button id="btn-drill-exploit" class="btn small hidden">Villain max exploit</button>
+        <button id="btn-report" class="btn small hidden" title="This node on every flop of the save's job batch (aggregate report)">Report…</button>
+        <div class="seg" id="view-seg">
+          <button data-mode="strategy" class="active">Strategy</button>
+          <button data-mode="range">Range</button>
+          <button data-mode="ev">EV</button>
+        </div>
+        <div class="seg small" id="player-seg">
+          <button data-player="OOP">OOP</button>
+          <button data-player="IP">IP</button>
+        </div>
+      </div>
+      <div id="rs-pop" class="rs-pop hidden" role="dialog" aria-label="Sizes at this node"></div>
+      <div id="strip" class="strip"></div>
+      <div class="matrix-wrap">
+        <div id="matrix" class="matrix"></div>
+        <div id="matrix-note" class="matrix-note"></div>
+        <div id="empty-state" class="empty-state hidden">
+          <div class="empty-card">
+            <div class="empty-title">Start a PokerKTrainer study session</div>
+            <p class="pk-empty-sub">Pick a classic NLHE spot to load straight into the solver, open a saved tree, or press ⌘K anytime.</p>
+            <div id="pk-empty-presets" class="pk-presets-list"></div>
+            <div class="empty-actions">
+              <button class="btn primary" data-goto="build">Custom spot</button>
+              <button class="btn" id="empty-open">Open saved tree</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="side-tabs seg">
+        <button data-side="hand" class="active">Hand</button>
+        <button data-side="cats">Cats</button>
+        <button data-side="blockers">Blockers</button>
+        <button data-side="graphs">Graphs</button>
+        <button data-side="beta">Experimental</button>
+      </div>
+      <div id="side-hand" class="side-page"></div>
+      <div id="side-cats" class="side-page hidden"></div>
+      <div id="side-blockers" class="side-page hidden"></div>
+      <div id="side-graphs" class="side-page hidden"></div>
+      <div id="side-beta" class="side-page hidden"></div>
+    </aside>
+  </section>
+</main>
+
+<main id="view-drill" class="view hidden">
+  <nav class="drill-tabs" role="tablist" aria-label="Drill sections">
+    <button id="drill-practice-tab" class="active" role="tab" aria-selected="true" aria-controls="drill-practice-panel" data-drill-section="practice">Practice</button>
+    <button id="drill-sessions" role="tab" aria-selected="false" aria-controls="drill-sessions-panel" data-drill-section="sessions">Sessions</button>
+    <button id="drill-analysis" role="tab" aria-selected="false" aria-controls="drill-analysis-panel" data-drill-section="analysis">Analysis</button>
+  </nav>
+  <div id="drill-practice-panel" class="drill-layout" role="tabpanel" aria-labelledby="drill-practice-tab">
+    <aside class="drill-settings card">
+      <div class="card-head"><h2>Drill</h2><span id="drill-number" class="tag hidden"></span></div>
+      <div id="drill-convergence" class="chart-box hidden">
+        <div class="chart-head"><span>Convergence</span><span id="drill-chart-status"></span></div>
+        <div class="drill-chart-summary"><div id="drill-chart-board" class="board"></div><span id="drill-chart-value" class="num"></span></div>
+        <svg id="drill-chart" class="chart" viewBox="0 0 360 200" role="img" aria-label="Drill solve convergence"></svg>
+      </div>
+      <details id="drill-setup" open>
+      <summary id="drill-setup-summary" class="hidden">Session setup</summary>
+      <fieldset id="drill-settings">
+        <div class="drill-option">
+          <label class="field"><span>Mode</span><select id="drill-answer_mode">
+            <option value="frequencies">Frequencies</option><option value="play">Normal play</option>
+          </select></label>
+          <div id="drill-frequency-options" class="sub-settings">
+            <label class="field"><span>Hands per node</span><input id="drill-count" type="number" value="5" min="1" max="20" step="1" required></label>
+          </div>
+          <div id="drill-play-options" class="sub-settings hidden">
+            <label class="field"><span>Feedback</span><select id="drill-feedback_timing">
+              <option value="action">After each action</option><option value="hand">After the hand</option><option value="none" selected>None</option>
+            </select></label>
+          </div>
+        </div>
+        <div class="drill-option">
+          <label class="field"><span>Simulation</span><select id="drill-source">
+            <option value="live">Solve on demand</option><option value="saved">Saved batch</option>
+          </select></label>
+          <div id="drill-live" class="sub-settings">
+            <label class="field"><span>Spot</span><select id="drill-spot"><option value="">Current tree</option></select></label>
+            <label class="field"><span>Boards</span><select id="drill-boards"><option value="random">Random flops</option><option value="selected">Select boards</option><option value="filtered">Board filters</option></select></label>
+            <div id="drill-board-options" class="sub-settings hidden"></div>
+          </div>
+          <div id="drill-batch-field" class="sub-settings hidden">
+            <label class="field"><span>Batch</span><select id="drill-batch"></select></label>
+          </div>
+        </div>
+        <div class="drill-option">
+          <label class="field"><span>Practice</span><select id="drill-mode">
+            <option value="hand">Whole hand</option><option value="node">From a node</option>
+          </select></label>
+          <div id="drill-node-field" class="sub-settings hidden">
+            <input id="drill-node" type="hidden" value="r:0"><div id="drill-node-picker"></div>
+          </div>
+        </div>
+        <label class="field"><span>Play as</span><select id="drill-seat">
+          <option value="alternate">Alternating</option><option value="OOP">OOP</option><option value="IP">IP</option>
+        </select></label>
+      </fieldset>
+      </details>
+      <button id="drill-start" class="btn primary wide">Start drilling</button>
+      <button id="drill-stop" class="btn wide hidden">End session</button>
+      <div id="drill-stats" class="stats"></div>
+      <div id="drill-preparing" class="drill-status" role="status"></div>
+      <div id="drill-error" class="drill-error" role="alert"></div>
+      <button id="drill-retry" class="btn small hidden">Retry simulation</button>
+    </aside>
+    <section id="drill-play" class="drill-play">
+      <div id="drill-loading" class="drill-loading card hidden" role="status" aria-live="polite">
+        <h2 id="drill-loading-title"></h2>
+        <div id="drill-loading-board" class="board"></div>
+        <ol id="drill-loading-steps" class="drill-loading-steps"><li>Build</li><li>Solve</li><li>Save</li></ol>
+        <div id="drill-loading-bar" class="pv-bar wait" aria-hidden="true"><i></i></div>
+        <div id="drill-loading-stats" class="stats"></div>
+      </div>
+      <div id="drill-table" class="drill-table">
+        <div id="drill-history" class="drill-history"></div>
+        <div class="drill-felt" aria-label="Poker table">
+          <div class="drill-seat villain-seat"><div id="drill-villain" class="drill-cards"></div><div class="drill-player"><span id="drill-villain-seat">Villain</span><div id="drill-villain-stack" class="drill-stack num"></div></div></div>
+          <div id="drill-villain-wager" class="drill-wager villain-wager"></div>
+          <div class="drill-center"><div id="drill-pot" class="drill-pot"></div><div id="drill-board" class="board"></div><div id="drill-result" role="status"></div></div>
+          <div id="drill-hero-wager" class="drill-wager hero-wager"></div>
+          <div class="drill-seat hero-seat"><div id="drill-hero" class="drill-cards"></div><div class="drill-player"><span id="drill-hero-seat">Hero</span><div id="drill-hero-stack" class="drill-stack num"></div></div></div>
+        </div>
+      </div>
+      <div id="drill-actions" class="drill-actions"></div>
+      <div id="drill-feedback" class="drill-feedback hidden"></div>
+      <div class="drill-controls"><button id="drill-submit" class="btn primary hidden">Submit</button><button id="drill-continue" class="btn primary hidden">Continue</button><button id="drill-next" class="btn primary hidden">Next hand</button><button id="drill-rng" class="btn small hidden" type="button">RNG <output id="drill-roll" class="num">—</output></button><button id="drill-browse" class="btn hidden">Browse spot</button></div>
+    </section>
+  </div>
+  <section id="drill-sessions-panel" class="drill-section hidden" role="tabpanel" aria-labelledby="drill-sessions"></section>
+  <section id="drill-analysis-panel" class="drill-section hidden" role="tabpanel" aria-labelledby="drill-analysis"></section>
+</main>
+
+<dialog id="drill-board-dialog" class="dialog drill-board-dialog" aria-label="Select boards"></dialog>
+
+<main id="view-settings" class="view hidden">
+  <div class="settings-layout">
+    <section class="card">
+      <div class="card-head"><h2>Drilling</h2></div>
+      <div class="settings-fields">
+        <label class="field"><span>Solves ahead</span><input id="drill-ahead" type="number" value="3" min="1" max="20" step="1" required></label>
+        <label class="field"><span>Target exploitability</span><div class="suffix"><input id="drill-accuracy" type="number" value="0.5" min="0.01" max="100" step="0.01" required><i>% pot</i></div></label>
+        <label class="field"><span>Solve time limit</span><div class="suffix"><input id="drill-seconds" type="number" value="60" min="1" max="3600" step="1" required><i>seconds</i></div></label>
+        <label class="field"><span>Frequency tolerance</span><div class="suffix"><input id="drill-frequency_tolerance" type="number" value="10" min="0" max="100" step="1" required><i>%</i></div></label>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Interactive solver</h2></div>
+      <div class="settings-fields">
+        <div class="setting-help">
+          <label class="field"><span>Smart tree building</span>
+            <select id="smart-tree" aria-describedby="smart-tree-tip"><option value="off">Off</option><option value="medium">Medium</option><option value="strong">Strong</option></select>
+          </label>
+          <button id="smart-tree-help" type="button" aria-label="About Smart tree building" aria-controls="smart-tree-tip" aria-expanded="false" aria-describedby="smart-tree-tip">?</button>
+          <span id="smart-tree-tip" class="tip" role="tooltip" hidden>
+            <b>Off</b> uses all configured sizes.<br>
+            <b>Medium</b> picks river sizes based on the stack-to-pot ratio and the betting action.<br>
+            <b>Strong</b> keeps one river bet size and allows one raise. Both use the configured size closest to 75% pot, measured after calling for a raise.<br>
+            Medium and Strong keep all flop and turn actions. Fewer river options speed up flop solves and can change how often individual hands bet. Opening a turn or river solves that spot with all configured sizes.
+          </span>
+        </div>
+        <label class="check"><input id="flop-stability" type="checkbox">Stop when flop strategy is stable</label>
+        <div id="device-settings" class="device-settings hidden">
+          <label class="field"><span>Compute device</span><select id="solve-device"><option value="auto">Auto: the faster for each tree</option><option value="cpu">CPU</option><option value="gpu">GPU</option></select></label>
+          <p id="auto-choice" class="muted bench-intro hidden" role="status"></p>
+          <div class="bench" id="device-bench">
+            <p class="muted bench-intro">The benchmark solves four trees from 46 MB to 7 GB on each device, in a solver of its own, so your tree stays open. Auto uses what it measures to pick the faster device for each tree you build, by its size. It usually takes under a minute.</p>
+            <div class="btn-row">
+              <button id="bench-start" class="btn" type="button">Benchmark CPU and GPU</button>
+              <button id="bench-cancel" class="btn ghost hidden" type="button">Cancel</button>
+            </div>
+            <div id="bench-progress" class="bench-progress hidden" role="status" aria-live="polite">
+              <div class="bench-bar"><i id="bench-bar-fill"></i></div>
+              <span id="bench-step" class="muted"></span>
+            </div>
+            <table id="bench-table" class="bench-table hidden">
+              <thead><tr><th>Tree</th><th>Size</th><th>CPU</th><th>GPU</th><th>Faster</th></tr></thead>
+              <tbody id="bench-rows"></tbody>
+            </table>
+            <p id="bench-unfit" class="muted bench-intro hidden"></p>
+            <p id="bench-verdict" class="bench-verdict hidden" role="status"></p>
+            <button id="bench-apply" class="btn primary hidden" type="button"></button>
+            <p id="bench-error" class="bench-error hidden" role="alert"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ============================== BUILD ============================== -->
+<main id="view-build" class="view hidden">
+  <div class="build">
+    <div class="build-main">
+      <div class="spotbar">
+        <div class="spot-name"><span class="muted">Spot</span> <b id="spot-name">Unsaved</b> <span id="spot-dirty" class="tag hidden">edited</span></div>
+        <button class="btn small" id="spot-open">Open spot…</button>
+        <button class="btn small" id="spot-save">Save spot…</button>
+      </div>
+      <section class="card">
+        <div class="card-head">
+          <h2>Ranges</h2>
+          <div class="weight-tool">
+            <label for="weight">Click weight</label>
+            <input id="weight" type="range" min="0" max="100" step="1" value="100">
+            <output id="weight-out">100%</output>
+            <div class="presets">
+              <button data-w="100">100</button><button data-w="75">75</button><button data-w="50">50</button><button data-w="25">25</button><button data-w="0" title="Erase">0</button>
+            </div>
+          </div>
+        </div>
+        <div class="range-setup">
+          <div class="editors">
+            <div class="editor" data-player="OOP"></div>
+            <div class="editor" data-player="IP"></div>
+          </div>
+          <div class="tree-basics">
+            <section class="tree-board">
+              <h2>Board</h2>
+              <div id="board-slots" class="board-slots"></div>
+              <div class="card-tools">
+                <button class="btn small" id="board-select" aria-haspopup="dialog" aria-expanded="false" aria-controls="tree-board-picker">Select board</button>
+                <button class="btn small" id="board-random">Random flop</button>
+                <button class="btn small ghost" id="board-clear">Clear</button>
+              </div>
+              <div id="tree-board-picker" popover="auto" role="dialog" aria-label="Select board">
+                <div id="deck" class="deck"></div>
+              </div>
+            </section>
+            <div class="money">
+              <label class="field"><span>Pot</span><input id="f-pot" type="number" min="1" value="40"></label>
+              <label class="field"><span>Effective stack</span><input id="f-stack" type="number" min="1" value="230"></label>
+              <div class="field readonly"><span>SPR</span><output id="f-spr">5.75</output></div>
+              <label class="field"><span>All-in threshold</span><div class="suffix"><input id="f-allin-threshold" type="number" value="67"><i>% stack</i></div></label>
+              <label class="field"><span>Add all-in below</span><div class="suffix"><input id="f-allin-limit" type="number" value="300"><i>% pot</i></div></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Tree</h2>
+          <div class="hint"><code>33</code> % pot · <code>2e</code> geometric over 2 streets · <code>3x</code> raise to 3× · <code>a</code> all-in</div>
+        </div>
+        <div class="tree-form">
+          <table class="sizes">
+            <thead><tr><th></th><th></th><th>Bet</th><th>Raise</th><th>Donk <small>(OOP lead)</small></th><th title="Maximum bets + raises on the street">Cap</th><th>All-in</th></tr></thead>
+            <tbody id="sizes-body"></tbody>
+          </table>
+          <div class="btn-row">
+            <label class="check"><input id="f-merge-similar" type="checkbox">Merge similar bet sizes</label>
+            <label class="field"><span>Merge threshold</span><div class="suffix"><input id="f-merge-threshold" type="number" min="0" step="any" value="5" disabled><i>% pot</i></div></label>
+          </div>
+          <div id="pio-extra" class="pio-extra hidden"><span id="pio-extra-text"></span> <button class="btn small ghost" id="pio-extra-clear" title="Build without these PioViewer settings">Remove</button></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="build-side">
+      <section class="card sticky">
+        <div class="card-head"><h2>Solve</h2><span id="build-state" class="tag">not built</span></div>
+        <div class="solve-form">
+          <div id="solve-progress" class="hidden" role="progressbar" aria-label="Solve progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" data-motion="idle"><span></span></div>
+          <label id="target-exploitability" class="field"><span>Target exploitability</span><div class="suffix"><input id="f-accuracy" type="number" step="0.05" min="0.01" value="0.3"><i>% pot</i></div></label>
+          <div class="btn-row">
+            <button id="btn-build" class="btn" title="Build the tree from the form, without solving">Build</button>
+            <button id="btn-resume" class="btn" title="Solve the current tree, continuing from where it stopped" disabled>Solve</button>
+            <button id="btn-solve" class="btn primary" title="Rebuild the tree from the form, then solve it">Build &amp; solve</button>
+            <button id="btn-stop" class="btn danger hidden">Stop</button>
+          </div>
+          <label class="check" title="Open the Browse view as soon as the flop strategy is readable (if you left this page alone), keep solving in the background, and re-solve each later street from its first decision when you look at it"><input id="f-preview" type="checkbox" checked> Fast preview</label>
+          <div id="preview-info" class="build-info muted"></div>
+          <div id="build-info" class="build-info"></div>
+        </div>
+        <div id="solve-details">
+          <div class="chart-box">
+            <div class="chart-head"><span>Convergence</span><span id="chart-legend" class="muted"></span></div>
+            <svg id="chart" class="chart" viewBox="0 0 360 200"></svg>
+          </div>
+          <div id="solve-stats" class="stats"></div>
+        </div>
+        <button class="btn wide" data-goto="study" id="btn-to-study">Browse this tree →</button>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<!-- Node locking (#200) -->
+<dialog id="lock-dialog" class="dialog wide lock-dialog">
+  <div class="card-head">
+    <h2 id="lk-title">Lock</h2>
+    <span id="lk-state" class="tag"></span>
+    <div class="topbar-spacer"></div>
+    <button class="btn ghost small" id="lk-close">Close</button>
+  </div>
+  <div class="lock-body">
+    <div class="lock-left">
+      <div id="lk-grid" class="lock-grid"></div>
+      <div class="lock-selbar">
+        <span id="lk-sel" class="muted">Click or drag hands to select them.</span>
+        <button class="btn tiny ghost" id="lk-all">Select all</button>
+        <button class="btn tiny ghost" id="lk-none">Clear</button>
+      </div>
+    </div>
+    <div class="lock-right">
+      <div id="lk-nl" class="lock-nl">
+        <label class="field"><span>Describe it <i class="muted" id="lk-nl-model"></i></span>
+          <textarea id="lk-nl-text" rows="2" spellcheck="true" placeholder="IP folds 60% to this bet, the weakest hands first"></textarea></label>
+        <div class="btn-row">
+          <button class="btn small" id="lk-nl-go" title="Ask the model for a lock spec; you see it here before anything is locked">Propose</button>
+          <span id="lk-nl-cost" class="muted"></span>
+        </div>
+        <div id="lk-nl-out" class="hint"></div>
+      </div>
+      <table class="lock-acts">
+        <thead><tr><th>Action</th><th class="num" title="Range-weighted, as solved">Solved</th><th class="num" title="Range-weighted, with your edits">Locked</th>
+          <th class="num" title="Mix to give the selected hands">Selected</th><th title="Scale this action to a share of the whole range">Overall</th></tr></thead>
+        <tbody id="lk-acts"></tbody>
+      </table>
+      <div class="btn-row">
+        <button class="btn small" id="lk-apply" title="Give the selected hands the mix in the Selected column">Set selected hands</button>
+        <button class="btn small ghost" id="lk-reset" title="Back to the solved strategy">Reset edits</button>
+      </div>
+      <div class="field"><span>Lock</span>
+        <div class="radio-row">
+          <label title="Every hand keeps the strategy shown"><input type="radio" name="lk-scope" value="node" checked> Every hand</label>
+          <label title="Only hands you edited are locked; the rest keep solving"><input type="radio" name="lk-scope" value="combos"> Only edited hands</label>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="lk-snap" checked> Keep a copy of the unlocked solve to revert to</label>
+      <div class="btn-row">
+        <button class="btn" id="lk-current" title="Freeze the strategy exactly as solved">Lock as solved</button>
+        <button class="btn primary" id="lk-lock">Lock</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn small ghost hidden" id="lk-unlock">Unlock this node</button>
+        <button class="btn small ghost hidden" id="lk-unlock-all">Unlock all</button>
+        <button class="btn small ghost hidden" id="lk-revert" title="Load the copy kept before the first lock">Revert to unlocked solve</button>
+      </div>
+      <div id="lk-after" class="lock-after hidden">
+        <div class="hint">Re-solve with the lock in place:</div>
+        <label class="field"><span>Target exploitability</span><div class="suffix"><input id="lk-acc" type="number" step="0.05" min="0.01" value="0.3"><i>% pot</i></div></label>
+        <div class="btn-row">
+          <button class="btn primary" id="lk-tree" title="Keep solving the whole tree: earlier decisions adapt to the lock">Whole tree</button>
+          <button class="btn" id="lk-node" title="Solve only below this node; the ranges reaching it stay as they are">From this node…</button>
+        </div>
+      </div>
+      <div id="lk-info" class="build-info"></div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============================== JOBS (#196) ============================== -->
+<main id="view-jobs" class="view hidden">
+  <div class="build jobs">
+    <div class="build-main">
+      <section class="card">
+        <div class="card-head">
+          <h2>Queue</h2>
+          <div class="card-tools">
+            <span id="jobs-state" class="tag">idle</span>
+            <button class="btn small primary" id="jobs-run">Run queue</button>
+            <button class="btn small hidden" id="jobs-stop" title="Finish the running job, then stop">Stop after this job</button>
+            <button class="btn small danger hidden" id="jobs-stop-now" title="Stop now; the running job goes back to the queue">Stop now</button>
+            <button class="btn small ghost" id="jobs-retry-failed">Retry failed</button>
+          </div>
+        </div>
+        <div id="jobs-batches" class="jobs-batches"></div>
+        <div class="jobs-table-wrap">
+          <table class="jobs-table">
+            <thead><tr><th>#</th><th>Batch</th><th>Board</th><th class="num">Weight</th><th>Status</th>
+              <th class="num">Exploitable</th><th class="num">EV OOP</th><th class="num">Time</th><th></th></tr></thead>
+            <tbody id="jobs-body"></tbody>
+          </table>
+        </div>
+        <p id="jobs-empty" class="muted">No jobs yet. Queue a batch on the right, or with <code>python3 tools/jobs.py add</code>.</p>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Log</h2></div>
+        <pre id="jobs-log" class="jobs-log"></pre>
+      </section>
+    </div>
+    <aside class="build-side">
+      <section class="card sticky">
+        <div class="card-head"><h2>New batch</h2></div>
+        <div class="solve-form">
+          <p class="hint">The tree is the one on the <a href="#build" data-goto="build">Tree</a> tab: its ranges, pot, stack and sizes.
+            Every flop gets its own solve and its own save.</p>
+          <label class="field"><span>Name</span><input id="jb-name" placeholder="SRP BTN vs BB" spellcheck="false"></label>
+          <label class="field"><span>Flops</span><select id="jb-file"></select></label>
+          <label class="field" id="jb-list-field"><span>Boards, comma or one per line, optional :weight</span>
+            <textarea id="jb-list" rows="4" placeholder="Kh9h4h, As7d2c:2" spellcheck="false"></textarea></label>
+          <label class="field"><span>Target exploitability</span><div class="suffix"><input id="jb-acc" type="number" step="0.05" min="0.01" value="0.5"><i>% pot</i></div></label>
+          <div class="field"><span>Save</span>
+            <div class="radio-row">
+              <label><input type="radio" name="jb-save" value="no_rivers" checked> No rivers</label>
+              <label><input type="radio" name="jb-save" value="no_turns"> Flop only</label>
+              <label><input type="radio" name="jb-save" value="full"> Full tree</label>
+            </div>
+          </div>
+          <div class="btn-row"><button id="jb-add" class="btn primary">Queue batch</button></div>
+          <div id="jb-info" class="build-info"></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<dialog id="jobs-report" class="dialog wide">
+  <div class="card-head"><h2 id="jr-title">Report</h2><button class="btn ghost small" id="jr-close">Close</button></div>
+  <div class="jr-head"><p id="jr-sub" class="muted"></p>
+    <div class="jr-selects">
+      <select id="jr-view" title="Per flop, or per hand class for one player (like PioViewer's handsEV.csv)">
+        <option value="flops">Flops</option><option value="OOP">Hands · OOP</option><option value="IP">Hands · IP</option>
+      </select>
+      <select id="jr-by" title="Group the flops by texture"></select>
+      <select id="jr-hands-mode" class="hidden" title="The hands as a table, or a 13×13 grid colored by a figure">
+        <option value="table">Table</option><option value="eqr">Grid · EQR</option><option value="ev">Grid · EV</option>
+      </select>
+    </div>
+  </div>
+  <div class="jr-head jr-line-row">
+    <input id="jr-line" type="text" spellcheck="false" placeholder="Line, e.g. r:0:b198:c:2d:c:b447 (empty: the first decision)"
+      title="A node id from Browse. A card (or *) means every card dealt there, like PioViewer's turn report">
+    <button class="btn small" id="jr-line-go">Report at line</button>
+    <label id="jr-cards-wrap" class="hidden"><input type="checkbox" id="jr-cards"> Show each card</label>
+  </div>
+  <div class="jobs-table-wrap"><table class="jobs-table" id="jr-table"></table></div>
+  <div id="jr-grid" class="jr-grid hidden"></div>
+  <p id="jr-note" class="hint"></p>
+</dialog>
+
+<dialog id="file-dialog" class="dialog">
+  <form method="dialog" id="file-form">
+    <h2 id="file-title">Back up simulation</h2>
+    <label class="field"><span>Backup file</span><input id="file-path" value="tree.cfr" spellcheck="false"></label>
+    <div class="btn-row end">
+      <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
+      <button value="ok" id="file-ok" class="btn primary">Back up</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="open-dialog" class="dialog save-browser" aria-labelledby="open-title">
+  <div class="open-head"><h2 id="open-title">Import simulation</h2><button class="btn ghost small" id="open-close" aria-label="Close">✕</button></div>
+  <div class="open-body">
+    <nav id="open-places" aria-label="Save locations"></nav>
+    <section class="open-main">
+      <div class="open-toolbar"><input id="open-search" type="search" placeholder="Search saves" aria-label="Search saves"><select id="open-sort" aria-label="Sort saves"><option value="recent">Newest first</option><option value="name">Name</option></select></div>
+      <nav id="open-breadcrumbs" aria-label="Folder"></nav>
+      <div id="open-list" role="group" aria-label="Saved simulations"></div>
+      <div id="open-pages" class="session-pagination"></div>
+    </section>
+  </div>
+  <div class="open-foot">
+    <details class="open-path"><summary>Enter a path</summary><form id="open-path-form"><input id="open-path" aria-label="File or folder path" spellcheck="false"><button class="btn small" type="submit">Go</button></form></details>
+    <div id="open-selection" class="muted"></div><button id="open-submit" class="btn primary" disabled>Select</button>
+  </div>
+</dialog>
+
+<dialog id="lib-dialog" class="dialog lib">
+  <div class="lib-head">
+    <h2 id="lib-title">Library</h2>
+    <input id="lib-search" placeholder="Search" spellcheck="false">
+  </div>
+  <div class="lib-body">
+    <div id="lib-list" class="lib-list"></div>
+    <div id="lib-preview" class="lib-preview"></div>
+  </div>
+  <div id="lib-save-row" class="lib-save-row">
+    <label class="field"><span id="lib-name-label">Name — use / for folders</span><input id="lib-name" placeholder="BTN vs BB/SRP/BB call" spellcheck="false"></label>
+    <label id="lib-folder-field" class="field hidden"><span>Folder</span><input id="lib-folder" list="sim-folders" placeholder="Library root" spellcheck="false"></label>
+    <label id="lib-sim-mode-field" class="field hidden"><span>Saved streets</span><select id="lib-sim-mode"><option value="full">Full tree</option><option value="no_rivers">Through turn</option><option value="no_turns">Flop only</option></select></label>
+  </div>
+  <div class="lib-foot">
+    <button id="lib-rename" class="btn ghost small">Rename</button>
+    <button id="lib-delete" class="btn ghost small">Delete</button>
+    <button id="lib-import" class="btn ghost small hidden">Import…</button>
+    <button id="lib-backup" class="btn ghost small hidden">Back up…</button>
+    <span class="lib-where muted">Stored on this computer</span>
+    <div class="topbar-spacer"></div>
+    <button id="lib-cancel" class="btn ghost">Cancel</button>
+    <button id="lib-ok" class="btn primary">Load</button>
+  </div>
+</dialog>
+
+<datalist id="sim-folders"></datalist>
+<dialog id="sim-edit-dialog" class="dialog" aria-labelledby="sim-edit-title">
+  <form id="sim-edit-form">
+    <h2 id="sim-edit-title">Simulation</h2>
+    <label class="field"><span>Name</span><input id="sim-edit-name" required spellcheck="false"></label>
+    <label class="field"><span>Folder</span><input id="sim-edit-folder" list="sim-folders" placeholder="Library root" spellcheck="false"></label>
+    <div id="sim-edit-error" class="rerr"></div>
+    <div class="btn-row end"><button id="sim-edit-cancel" type="button" class="btn ghost">Cancel</button><button id="sim-edit-ok" type="submit" class="btn primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="card-dialog" class="dialog cards-dlg" aria-labelledby="cd-title">
+  <h2 id="cd-title">Change the flop</h2>
+  <p id="cd-hint" class="hint"></p>
+  <div id="cd-deck" class="mini-deck cd-deck"></div>
+  <div class="btn-row end">
+    <button id="cd-cancel" class="btn ghost">Cancel</button>
+    <button id="cd-apply" class="btn primary">Rebuild &amp; solve</button>
+  </div>
+</dialog>
+
+<dialog id="sf-dialog" class="dialog">
+  <h2>Solve further from here</h2>
+  <div id="sf-context" class="rs-context"></div>
+  <label class="field"><span>Target exploitability</span><div class="suffix long"><input id="sf-accuracy" type="number" step="0.05" min="0.01" value="0.5"><i>% of this pot</i></div></label>
+  <p class="hint">Runs more iterations on the loaded tree, from this node down. Strategies at and
+    below this node change in memory; the rest of the tree and any saved file are untouched.
+    At the tree root this just continues the whole solve.</p>
+  <div id="sf-progress" class="rs-progress hidden">
+    <div class="rs-bar indet" id="sf-bar"><span id="sf-bar-fill"></span></div>
+    <div id="sf-status" class="rs-status">Starting…</div>
+  </div>
+  <div class="btn-row end">
+    <button id="sf-stop" class="btn danger hidden">Stop</button>
+    <button id="sf-close" class="btn ghost">Close</button>
+    <button id="sf-go" class="btn primary">Solve</button>
+  </div>
+</dialog>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="tip" class="tip hidden"></div>
+
+<!-- Rust Equity Lab (non-blocking translucent slide-over sheet) -->
+<aside id="pk-equity-sheet" class="pk-sheet" aria-label="Rust Equity Lab" aria-hidden="true">
+  <div class="pk-sheet-head">
+    <h2 class="pk-sheet-title">Rust Equity Lab</h2>
+    <button id="pk-eq-close" class="btn ghost small" type="button" aria-label="Close Equity Lab">Close</button>
+  </div>
+  <div class="pk-sheet-body">
+    <div id="pk-eq-presets" class="pk-chip-row"></div>
+    <div class="pk-field">
+      <div class="pk-field-row">
+        <label for="pk-eq-hero">Hero hand or range</label>
+        <span id="pk-eq-hero-meta" class="pk-field-meta"></span>
+      </div>
+      <input id="pk-eq-hero" class="pk-input" value="AsKs" placeholder="e.g. AsKs or JJ+,ATs+,KQs" spellcheck="false">
+    </div>
+    <div class="pk-field">
+      <div class="pk-field-row">
+        <label for="pk-eq-villain">Villain hand or range</label>
+        <span id="pk-eq-vil-meta" class="pk-field-meta"></span>
+      </div>
+      <input id="pk-eq-villain" class="pk-input" value="QhQd" placeholder="e.g. QQ or 22+,A2s+,KTs+" spellcheck="false">
+    </div>
+    <div class="pk-field">
+      <div class="pk-field-row">
+        <label for="pk-eq-board">Board (0, 3, 4, or 5 cards)</label>
+        <span class="pk-field-meta">optional</span>
+      </div>
+      <input id="pk-eq-board" class="pk-input" value="Qs 7s 2d" placeholder="e.g. Ks 9d 4c" spellcheck="false">
+    </div>
+    <button id="pk-eq-run" class="btn primary wide" type="button">Compute Equity</button>
+    <div id="pk-eq-err" class="pk-eq-err hidden"></div>
+    <div id="pk-eq-result" class="pk-eq-result hidden">
+      <div class="pk-eq-bar">
+        <div id="pk-eq-hero-fill" class="pk-eq-hero-fill" style="width:50%"></div>
+        <div id="pk-eq-vil-fill" class="pk-eq-vil-fill" style="width:50%"></div>
+      </div>
+      <div class="pk-eq-numbers">
+        <div class="pk-eq-side">
+          <span class="pk-eq-lbl">Hero Equity</span>
+          <span id="pk-eq-hero-pct" class="pk-eq-num">—</span>
+        </div>
+        <div class="pk-eq-side right">
+          <span class="pk-eq-lbl">Villain Equity</span>
+          <span id="pk-eq-vil-pct" class="pk-eq-num">—</span>
+        </div>
+      </div>
+      <div class="pk-eq-stats">
+        <span id="pk-eq-mode">Exact</span>
+        <span id="pk-eq-time">0.0 ms</span>
+        <span id="pk-eq-threads">32 threads</span>
+        <span id="pk-eq-tie">Tie 0.00%</span>
+        <span id="pk-eq-iters">0 evals</span>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- Anchored Rust Hardening & Telemetry Popover -->
+<div id="pk-telemetry-pop" class="pk-telemetry-pop" role="dialog" aria-label="Rust Engine Telemetry">
+  <div class="pk-field-row">
+    <strong style="font-size:13.5px">Rust Hardened Gateway</strong>
+    <span class="tag" style="color:var(--ok);border-color:var(--ok-soft)">Active</span>
+  </div>
+  <div class="pk-tel-grid">
+    <div class="pk-tel-item"><div class="pk-tel-k">Engine</div><div id="pk-tel-engine" class="pk-tel-v">—</div></div>
+    <div class="pk-tel-item"><div class="pk-tel-k">Memory Safety</div><div id="pk-tel-safety" class="pk-tel-v">0 unsafe</div></div>
+    <div class="pk-tel-item"><div class="pk-tel-k">Compute</div><div id="pk-tel-cores" class="pk-tel-v">—</div></div>
+    <div class="pk-tel-item"><div class="pk-tel-k">Uptime</div><div id="pk-tel-uptime" class="pk-tel-v">—</div></div>
+    <div class="pk-tel-item"><div class="pk-tel-k">Requests</div><div id="pk-tel-reqs" class="pk-tel-v">—</div></div>
+    <div class="pk-tel-item"><div class="pk-tel-k">Solver Worker</div><div id="pk-tel-backend" class="pk-tel-v">—</div></div>
+  </div>
+</div>
+
+<!-- Spotlight-style Command Palette (⌘K) -->
+<div id="pk-cmd-backdrop" class="pk-cmd-backdrop" aria-hidden="true">
+  <div class="pk-cmd-box" role="dialog" aria-label="Command Palette">
+    <div class="pk-cmd-input-wrap">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="pk-cmd-input" class="pk-cmd-input" placeholder="Jump to view, load a spot, or open Rust Equity Lab…" autocomplete="off" spellcheck="false">
+      <span class="pk-kbd">ESC</span>
+    </div>
+    <div id="pk-cmd-list" class="pk-cmd-list"></div>
+  </div>
+</div>
+
+<script type="module" src="/app.js"></script>
+<script type="module" src="/pokerktrainer-ux.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://girnarholdings.github.io/PokerKTrainer/sitemap.xml

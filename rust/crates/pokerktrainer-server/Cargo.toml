@@ -1,0 +1,12 @@
+[package]
+name = "pokerktrainer-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pokerktrainer"
+path = "src/main.rs"
+
+[dependencies]
+pokerktrainer-core = { path = "../pokerktrainer-core" }

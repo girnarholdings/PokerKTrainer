@@ -1,0 +1,28 @@
+{
+  "name": "PokerKTrainer — GTO Poker Solver & Trainer",
+  "short_name": "PokerKTrainer",
+  "description": "Interactive GTO poker trainer, 13x13 strategy explorer, and parallel equity calculator powered by a Rust-hardened gateway and C++20 Discounted CFR engine.",
+  "start_url": "/PokerKTrainer/",
+  "scope": "/PokerKTrainer/",
+  "display": "standalone",
+  "background_color": "#0a0b0e",
+  "theme_color": "#0a0b0e",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
