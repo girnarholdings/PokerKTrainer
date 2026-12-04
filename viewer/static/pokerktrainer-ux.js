@@ -11,8 +11,8 @@
 const QUICK_SPOTS = [
   {
     id: "btn-bb-srp",
-    title: "BTN vs BB · Single-Raised Pot",
-    meta: "Ks 9d 4c · Pot 55 · Eff 975",
+    title: "Betting After the Flop (Button vs Big Blind)",
+    meta: "Board K♠ 9♦ 4♣ · Pot $55 · Stack $975",
     pot: 55,
     stack: 975,
     board: ["Ks", "9d", "4c"],
@@ -21,8 +21,8 @@ const QUICK_SPOTS = [
   },
   {
     id: "co-bb-3bp",
-    title: "CO vs BB · 3-Bet Pot",
-    meta: "Ah Qs 7h · Pot 200 · Eff 900",
+    title: "Big Pot on an Ace Flop (3-Bet Pot)",
+    meta: "Board A♥ Q♠ 7♥ · Pot $200 · Stack $900",
     pot: 200,
     stack: 900,
     board: ["Ah", "Qs", "7h"],
@@ -31,8 +31,8 @@ const QUICK_SPOTS = [
   },
   {
     id: "sb-bb-river",
-    title: "SB vs BB · River Bluff-Catcher",
-    meta: "Jd 8d 4s 2c 9h · Pot 140 · Eff 260",
+    title: "Call or Fold on the River?",
+    meta: "Board J♦ 8♦ 4♠ 2♣ 9♥ · Pot $140 · Stack $260",
     pot: 140,
     stack: 260,
     board: ["Jd", "8d", "4s", "2c", "9h"],
@@ -41,8 +41,8 @@ const QUICK_SPOTS = [
   },
   {
     id: "btn-bb-paired",
-    title: "BTN vs BB · Paired Board",
-    meta: "Tc Td 6s · Pot 55 · Eff 975",
+    title: "Paired Board Continuation (Two Tens)",
+    meta: "Board T♣ T♦ 6♠ · Pot $55 · Stack $975",
     pot: 55,
     stack: 975,
     board: ["Tc", "Td", "6s"],
@@ -52,10 +52,10 @@ const QUICK_SPOTS = [
 ];
 
 const EQUITY_PRESETS = [
-  { label: "AA vs KK", hero: "AA", villain: "KK", board: "" },
-  { label: "AKs vs QQ", hero: "AKs", villain: "QQ", board: "" },
+  { label: "Aces vs Kings", hero: "AA", villain: "KK", board: "" },
+  { label: "Ace-King vs Queens", hero: "AKs", villain: "QQ", board: "" },
   { label: "Flush Draw vs Set", hero: "AsKs", villain: "QhQd", board: "Qs 7s 2d" },
-  { label: "BTN vs BB Range", hero: "22+,ATs+,KTs+,QTs+,JTs,AJo+,KQo", villain: "66-22,A9s-A2s,K9s-K5s,Q9s-Q7s,J8s+,T8s+,97s+,87s,76s", board: "Ks 9d 4c" },
+  { label: "Strong vs Wide Range", hero: "22+,ATs+,KTs+,QTs+,JTs,AJo+,KQo", villain: "66-22,A9s-A2s,K9s-K5s,Q9s-Q7s,J8s+,T8s+,97s+,87s,76s", board: "Ks 9d 4c" },
 ];
 
 function isTypingTarget(el) {

@@ -1,13 +1,21 @@
 /* ==========================================================================
-   PokerKTrainer Web Trainer & Browser Equity Engine
-   - Pre-solved GTO NLHE spots with realistic frequency & EV distributions
-   - Exact EV-loss grading matching Rust pokerktrainer-core::grader
-   - Full 13x13 Strategy Matrix Explorer
-   - Client-side 7-card Hold'em hand evaluator & Monte Carlo Equity Lab
+   PokerKTrainer Web Trainer & Browser Win-Odds Engine
+   - Plain-English coaching + exact EV-loss grading (mirrors Rust grader)
+   - Live made-hand detector (tells beginners what hand they actually hold)
+   - Full 13x13 Starting Hand Chart
+   - Fast client-side 7-card Hold'em hand evaluator & Monte Carlo win odds
    ========================================================================== */
 
 const RANKS = ["A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"];
 const RANK_VAL = { "2": 0, "3": 1, "4": 2, "5": 3, "6": 4, "7": 5, "8": 6, "9": 7, T: 8, J: 9, Q: 10, K: 11, A: 12 };
+const RANK_NAME = {
+  A: "Ace", K: "King", Q: "Queen", J: "Jack", T: "Ten",
+  "9": "Nine", "8": "Eight", "7": "Seven", "6": "Six", "5": "Five", "4": "Four", "3": "Three", "2": "Two",
+};
+const RANK_PLURAL = {
+  A: "Aces", K: "Kings", Q: "Queens", J: "Jacks", T: "Tens",
+  "9": "Nines", "8": "Eights", "7": "Sevens", "6": "Sixes", "5": "Fives", "4": "Fours", "3": "Threes", "2": "Twos",
+};
 const SUITS = ["c", "d", "h", "s"];
 const SUIT_SYM = { s: "♠", h: "♥", d: "♦", c: "♣" };
 
@@ -25,102 +33,109 @@ const ACTION_COLORS = {
 const SPOTS = [
   {
     id: "btn-bb-srp",
-    name: "BTN vs BB · SRP Flop",
+    name: "Betting After the Flop",
+    shortTag: "BTN vs BB · Flop",
     street: "Flop",
-    heroPos: "BTN (IP)",
-    villainPos: "BB (OOP)",
+    heroPos: "Button (act last)",
+    villainPos: "Big Blind",
     board: ["Ks", "9d", "4c"],
     pot: 55,
     stack: 975,
-    prompt: "BB checks to you on K♠ 9♦ 4♣. Choose your c-bet strategy.",
+    prompt: "You raised before the flop and the Big Blind called. They check to you on K♠ 9♦ 4♣ — do you check back or bet?",
     actions: ["Check", "Bet 33%", "Bet 75%"],
+    actionHints: ["See free turn", "$18 small bet", "$41 big bet"],
     strategy(r1, r2, suited) {
-      // Deterministic realistic GTO-shaped c-bet frequencies on K94r
       const hi = Math.min(r1, r2);
       const lo = Math.max(r1, r2);
       const isPair = r1 === r2;
-      if (isPair && hi === 1) return { freqs: [0.15, 0.55, 0.30], evs: [42.1, 43.4, 43.2] }; // KK top set
-      if (isPair && (hi === 5 || hi === 10)) return { freqs: [0.12, 0.48, 0.40], evs: [38.5, 40.2, 40.1] }; // 99, 44
-      if (hi === 1) return { freqs: [0.18, 0.62, 0.20], evs: [34.2, 35.8, 35.4] }; // Kx top pair
-      if (isPair && hi === 0) return { freqs: [0.22, 0.58, 0.20], evs: [39.0, 40.1, 39.7] }; // AA
-      if (isPair && hi >= 2 && hi <= 4) return { freqs: [0.58, 0.36, 0.06], evs: [26.8, 26.5, 25.1] }; // QQ-TT
-      if (hi === 5 || lo === 5) return { freqs: [0.46, 0.44, 0.10], evs: [27.4, 27.3, 26.0] }; // 9x middle pair
-      if (suited && hi <= 3 && lo <= 5) return { freqs: [0.28, 0.52, 0.20], evs: [23.2, 23.9, 23.5] }; // broadway backdoors
-      if (suited && lo - hi === 1 && hi >= 4 && hi <= 8) return { freqs: [0.30, 0.40, 0.30], evs: [19.4, 20.1, 20.0] }; // connectors
-      if (hi === 0 && suited) return { freqs: [0.25, 0.55, 0.20], evs: [24.0, 24.7, 24.2] }; // Axs
-      return { freqs: [0.64, 0.30, 0.06], evs: [15.8, 15.4, 14.1] };
+      if (isPair && hi === 1) return { freqs: [0.15, 0.55, 0.30], evs: [42.1, 43.4, 43.2], tip: "You flopped top set (three Kings). Betting builds the pot right away while worse pairs and draws are still willing to call." };
+      if (isPair && (hi === 5 || hi === 10)) return { freqs: [0.12, 0.48, 0.40], evs: [38.5, 40.2, 40.1], tip: "Three of a kind is a monster on a dry board. Bet now to start building a big pot against any King or Nine." };
+      if (hi === 1) return { freqs: [0.18, 0.62, 0.20], evs: [34.2, 35.8, 35.4], tip: "Top pair on a dry King-high board plays best with a small 33% bet — it gets called by weaker pairs and Ace-high without risking too much." };
+      if (isPair && hi === 0) return { freqs: [0.22, 0.58, 0.20], evs: [39.0, 40.1, 39.7], tip: "Pocket Aces is an overpair. A small bet extracts steady value from Kings, Nines, and floaters." };
+      if (isPair && hi >= 2 && hi <= 4) return { freqs: [0.58, 0.36, 0.06], evs: [26.8, 26.5, 25.1], tip: "A medium pocket pair below the King has solid showdown value. Checking keeps the pot small so you don't get blown off your hand." };
+      if (hi === 5 || lo === 5) return { freqs: [0.46, 0.44, 0.10], evs: [27.4, 27.3, 26.0], tip: "Middle pair (Nines) can mix between checking to control the pot and betting small for thin value." };
+      if (suited && hi <= 3 && lo <= 5) return { freqs: [0.28, 0.52, 0.20], evs: [23.2, 23.9, 23.5], tip: "High cards with backdoor flush/straight potential make great small-bet bluffs — they force folds now and can improve on the turn." };
+      if (suited && lo - hi === 1 && hi >= 4 && hi <= 8) return { freqs: [0.30, 0.40, 0.30], evs: [19.4, 20.1, 20.0], tip: "Suited connectors have draw potential. Betting puts pressure on weak pairs while keeping a chance to hit a straight or flush." };
+      if (hi === 0 && suited) return { freqs: [0.25, 0.55, 0.20], evs: [24.0, 24.7, 24.2], tip: "Suited Ace-high has backdoor equity and blocks Ace-King. A small bet often wins the pot on the spot." };
+      return { freqs: [0.64, 0.30, 0.06], evs: [15.8, 15.4, 14.1], tip: "With little connection to this board, checking back saves chips instead of bluffing into a player who can easily call." };
     },
   },
   {
     id: "co-bb-3bp",
-    name: "CO vs BB · 3-Bet Pot",
+    name: "Big Pot on an Ace Flop",
+    shortTag: "3-Bet Pot · Flop",
     street: "Flop",
-    heroPos: "BB (OOP)",
-    villainPos: "CO (IP)",
+    heroPos: "Big Blind (act first)",
+    villainPos: "Cutoff",
     board: ["Ah", "Qs", "7h"],
     pot: 200,
     stack: 900,
-    prompt: "You 3-bet BB vs CO. Flop comes A♥ Q♠ 7♥. First to act.",
+    prompt: "You re-raised before the flop and your opponent called. The flop is A♥ Q♠ 7♥ and you act first.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
+    actionHints: ["Let opponent act", "$66 small bet", "$150 big bet"],
     strategy(r1, r2, suited) {
       const hi = Math.min(r1, r2);
       const lo = Math.max(r1, r2);
       const isPair = r1 === r2;
-      if (hi === 0 && lo === 2) return { freqs: [0.10, 0.52, 0.38], evs: [152.0, 156.4, 156.1] }; // AQ two pair
-      if (isPair && (hi === 0 || hi === 2 || hi === 7)) return { freqs: [0.18, 0.50, 0.32], evs: [160.2, 163.5, 163.1] }; // Sets
-      if (hi === 0) return { freqs: [0.24, 0.60, 0.16], evs: [132.4, 134.8, 133.9] }; // Ax
-      if (hi === 2 || lo === 2) return { freqs: [0.56, 0.38, 0.06], evs: [104.2, 103.6, 100.1] }; // Qx
-      if (isPair && hi === 1) return { freqs: [0.68, 0.28, 0.04], evs: [96.0, 94.8, 90.2] }; // KK underpair to A
-      if (hi === 1 && lo <= 4) return { freqs: [0.22, 0.48, 0.30], evs: [84.5, 86.2, 85.9] }; // KJ/KT gutshots
-      if (suited && hi <= 4) return { freqs: [0.34, 0.42, 0.24], evs: [78.0, 79.1, 78.6] };
-      return { freqs: [0.72, 0.24, 0.04], evs: [58.2, 57.1, 53.0] };
+      if (hi === 0 && lo === 2) return { freqs: [0.10, 0.52, 0.38], evs: [152.0, 156.4, 156.1], tip: "Top two pair (Aces & Queens) wants to build a big pot immediately and charge heart draws." };
+      if (isPair && (hi === 0 || hi === 2 || hi === 7)) return { freqs: [0.18, 0.50, 0.32], evs: [160.2, 163.5, 163.1], tip: "You flopped a set in a big pot. Betting gets paid by any Ace, Queen, or flush draw." };
+      if (hi === 0) return { freqs: [0.24, 0.60, 0.16], evs: [132.4, 134.8, 133.9], tip: "Top pair of Aces is strong here. A small 33% bet keeps worse Queens, pocket pairs, and draws calling." };
+      if (hi === 2 || lo === 2) return { freqs: [0.56, 0.38, 0.06], evs: [104.2, 103.6, 100.1], tip: "Second pair (Queens) is a good medium-strength hand. Checking protects your range and avoids bloating the pot against an Ace." };
+      if (isPair && hi === 1) return { freqs: [0.68, 0.28, 0.04], evs: [96.0, 94.8, 90.2], tip: "Pocket Kings is strong, but an Ace on the board is scary. Checking keeps the pot controlled so you can comfortably call a bet." };
+      if (hi === 1 && lo <= 4) return { freqs: [0.22, 0.48, 0.30], evs: [84.5, 86.2, 85.9], tip: "You have a gutshot straight draw (and high cards). Betting puts pressure on medium pairs while you still have outs to the nuts." };
+      if (suited && hi <= 4) return { freqs: [0.34, 0.42, 0.24], evs: [78.0, 79.1, 78.6], tip: "Suited broadway cards have strong draw potential; mixing in a bet applies pressure and builds the pot when you hit." };
+      return { freqs: [0.72, 0.24, 0.04], evs: [58.2, 57.1, 53.0], tip: "Out of position with a weak hand in a large pot, checking is the disciplined play — don't throw chips away." };
     },
   },
   {
     id: "sb-bb-river",
-    name: "SB vs BB · River Bluff-Catch",
+    name: "Call or Fold on the River?",
+    shortTag: "River Decision",
     street: "River",
-    heroPos: "BB (IP)",
-    villainPos: "SB (OOP)",
+    heroPos: "Big Blind (act last)",
+    villainPos: "Small Blind",
     board: ["Jd", "8d", "4s", "2c", "9h"],
     pot: 140,
     stack: 260,
-    prompt: "SB bets 75% pot (105) on the 9♥ river. Defend against polarized pressure.",
+    prompt: "Final card is out (J♦ 8♦ 4♠ 2♣ 9♥). Your opponent bets $105 into a $140 pot — they either have a monster or a bluff.",
     actions: ["Fold", "Call", "All-in"],
+    actionHints: ["Give up pot", "Pay $105 to see", "Shove $260"],
     strategy(r1, r2, suited) {
       const hi = Math.min(r1, r2);
       const lo = Math.max(r1, r2);
       const isPair = r1 === r2;
-      if ((hi === 2 && lo === 4) || (hi === 4 && lo === 7)) return { freqs: [0.00, 0.18, 0.82], evs: [0.0, 178.0, 196.4] }; // QT/T7 straights
-      if (isPair && (hi === 3 || hi === 5 || hi === 6)) return { freqs: [0.00, 0.30, 0.70], evs: [0.0, 152.0, 162.5] }; // Sets
-      if (hi === 3 || lo === 3) return { freqs: [0.08, 0.86, 0.06], evs: [0.0, 46.2, 34.0] }; // Jx top pair
-      if (isPair && hi <= 2) return { freqs: [0.04, 0.82, 0.14], evs: [0.0, 62.5, 58.1] }; // Overpairs
-      if (hi === 5 || lo === 5 || hi === 6 || lo === 6) return { freqs: [0.34, 0.64, 0.02], evs: [0.0, 12.8, -18.0] }; // 9x / 8x bluff catchers
-      if (suited && hi === 0 && lo <= 4) return { freqs: [0.66, 0.06, 0.28], evs: [0.0, -14.0, 2.4] }; // Blocker bluffs
-      return { freqs: [0.92, 0.06, 0.02], evs: [0.0, -28.0, -45.0] };
+      if ((hi === 2 && lo === 4) || (hi === 4 && lo === 7)) return { freqs: [0.00, 0.18, 0.82], evs: [0.0, 178.0, 196.4], tip: "You made a straight on the river! Going all-in gets maximum value from two pairs, sets, and stubborn top pairs." };
+      if (isPair && (hi === 3 || hi === 5 || hi === 6)) return { freqs: [0.00, 0.30, 0.70], evs: [0.0, 152.0, 162.5], tip: "Three of a kind is near the top of your range. Shoving all-in extracts big value from strong one-pair and two-pair hands." };
+      if (hi === 3 || lo === 3) return { freqs: [0.08, 0.86, 0.06], evs: [0.0, 46.2, 34.0], tip: "Top pair (Jacks) beats all of your opponent's bluffs and worse pairs, but isn't strong enough to shove. Calling is clearly best." };
+      if (isPair && hi <= 2) return { freqs: [0.04, 0.82, 0.14], evs: [0.0, 62.5, 58.1], tip: "Your overpair crushes bluffs and Jacks. Calling catches bluffs without running into straights or sets." };
+      if (hi === 5 || lo === 5 || hi === 6 || lo === 6) return { freqs: [0.34, 0.64, 0.02], evs: [0.0, 12.8, -18.0], tip: "A pair of Nines or Eights is a classic bluff-catcher: it loses to value bets but beats missed diamond draws, making a call profitable." };
+      if (suited && hi === 0 && lo <= 4) return { freqs: [0.66, 0.06, 0.28], evs: [0.0, -14.0, 2.4], tip: "You missed the board, so calling loses money. Usually fold — or occasionally turn your high cards into a bold all-in bluff." };
+      return { freqs: [0.92, 0.06, 0.02], evs: [0.0, -28.0, -45.0], tip: "No pair on the river against a big bet means you can't win at showdown. Folding saves $105." };
     },
   },
   {
     id: "btn-bb-paired",
-    name: "BTN vs BB · Paired Flop",
+    name: "Paired Board Continuation",
+    shortTag: "Paired Flop",
     street: "Flop",
-    heroPos: "BTN (IP)",
-    villainPos: "BB (OOP)",
+    heroPos: "Button (act last)",
+    villainPos: "Big Blind",
     board: ["Tc", "Td", "6s"],
     pot: 55,
     stack: 975,
-    prompt: "BB checks on T♣ T♦ 6♠. Range advantage favors high-frequency small c-bets.",
+    prompt: "The flop has two Tens (T♣ T♦ 6♠) and your opponent checks. Neither player hits trips often, so small bets work very well.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
+    actionHints: ["See free turn", "$18 small bet", "$41 big bet"],
     strategy(r1, r2, suited) {
       const hi = Math.min(r1, r2);
       const lo = Math.max(r1, r2);
       const isPair = r1 === r2;
-      if (hi === 4 || lo === 4) return { freqs: [0.22, 0.60, 0.18], evs: [44.0, 45.2, 44.8] }; // Trips
-      if (isPair && hi <= 3) return { freqs: [0.16, 0.72, 0.12], evs: [36.2, 37.5, 36.8] }; // Overpairs
-      if (hi === 0) return { freqs: [0.20, 0.72, 0.08], evs: [26.4, 27.6, 26.2] }; // A-high
-      if (hi === 8 || lo === 8) return { freqs: [0.40, 0.54, 0.06], evs: [29.8, 30.2, 28.9] }; // 6x
-      if (suited) return { freqs: [0.24, 0.66, 0.10], evs: [21.5, 22.4, 21.6] };
-      return { freqs: [0.38, 0.56, 0.06], evs: [18.0, 18.6, 17.2] };
+      if (hi === 4 || lo === 4) return { freqs: [0.22, 0.60, 0.18], evs: [44.0, 45.2, 44.8], tip: "You have three Tens (trips)! A small bet keeps opponent's Ace-high and Sixes in the pot so you can build value." };
+      if (isPair && hi <= 3) return { freqs: [0.16, 0.72, 0.12], evs: [36.2, 37.5, 36.8], tip: "An overpair on a paired board is very strong. Bet small to get called by Sixes, pocket pairs, and high cards." };
+      if (hi === 0) return { freqs: [0.20, 0.72, 0.08], evs: [26.4, 27.6, 26.2], tip: "Ace-high is often the best hand on a paired board. A small 33% bet denies your opponent free cards to pair up." };
+      if (hi === 8 || lo === 8) return { freqs: [0.40, 0.54, 0.06], evs: [29.8, 30.2, 28.9], tip: "A pair of Sixes is solid here. Betting small protects against overcards while checking occasionally keeps your range balanced." };
+      if (suited) return { freqs: [0.24, 0.66, 0.10], evs: [21.5, 22.4, 21.6], tip: "Because paired boards miss most hands, a cheap 33% bet with suited cards wins the pot immediately a huge share of the time." };
+      return { freqs: [0.38, 0.56, 0.06], evs: [18.0, 18.6, 17.2], tip: "Even with unpaired cards, betting small puts tough pressure on an opponent who rarely holds a Ten." };
     },
   },
 ];
@@ -129,11 +144,68 @@ const SPOTS = [
 function gradeDecision(evChosen, evBest, freqChosen, pot) {
   const evLoss = Math.max(0, evBest - evChosen);
   const pct = (evLoss / Math.max(1, pot)) * 100;
-  if (pct <= 0.25 && freqChosen >= 0.05) return { code: "perfect", label: "Best Move", evLoss, pct };
-  if (pct <= 1.25) return { code: "good", label: "Acceptable", evLoss, pct };
-  if (pct <= 3.5) return { code: "inaccuracy", label: "Inaccuracy", evLoss, pct };
+  if (pct <= 0.25 && freqChosen >= 0.05) return { code: "perfect", label: "Best Play", evLoss, pct };
+  if (pct <= 1.25) return { code: "good", label: "Good Play", evLoss, pct };
+  if (pct <= 3.5) return { code: "inaccuracy", label: "Small Mistake", evLoss, pct };
   if (pct <= 8.0) return { code: "mistake", label: "Mistake", evLoss, pct };
-  return { code: "blunder", label: "Blunder", evLoss, pct };
+  return { code: "blunder", label: "Big Mistake", evLoss, pct };
+}
+
+/* ---------- Plain-English Made-Hand Detector ---------- */
+function describeMadeHand(c1Str, c2Str, boardStrs) {
+  const hole = [parseCard(c1Str), parseCard(c2Str)];
+  const board = boardStrs.map(parseCard);
+  const all = [...hole, ...board];
+  const score = eval7(all);
+  const cat = score >> 20;
+
+  const hRanks = hole.map((c) => c >> 2).sort((a, b) => b - a);
+  const bRanks = board.map((c) => c >> 2).sort((a, b) => b - a);
+  const hSuits = hole.map((c) => c & 3);
+  const bSuits = board.map((c) => c & 3);
+
+  // Check for flush draw on flop/turn
+  let hasFlushDraw = false;
+  if (board.length < 5 && cat < 5) {
+    const suitCounts = [0, 0, 0, 0];
+    all.forEach((c) => { suitCounts[c & 3]++; });
+    if (suitCounts.some((n) => n === 4) && (suitCounts[hSuits[0]] === 4 || suitCounts[hSuits[1]] === 4)) {
+      hasFlushDraw = true;
+    }
+  }
+
+  let primary = "High Card";
+  if (cat === 8) primary = "Straight Flush";
+  else if (cat === 7) primary = "Four of a Kind";
+  else if (cat === 6) primary = "Full House";
+  else if (cat === 5) primary = "Flush";
+  else if (cat === 4) primary = "Straight";
+  else if (cat === 3) {
+    primary = hRanks[0] === hRanks[1] ? `Set of ${RANK_PLURAL[RANKS[12 - hRanks[0]]]}` : "Three of a Kind";
+  } else if (cat === 2) {
+    primary = "Two Pair";
+  } else if (cat === 1) {
+    const pairRank = (score >> 16) & 0xf;
+    const pairWord = RANK_PLURAL[RANKS[12 - pairRank]];
+    const boardPairCounts = {};
+    bRanks.forEach((r) => { boardPairCounts[r] = (boardPairCounts[r] || 0) + 1; });
+    if (boardPairCounts[pairRank] >= 2 && !hRanks.includes(pairRank)) {
+      primary = `${RANK_NAME[RANKS[12 - hRanks[0]]]}-High (board paired)`;
+    } else if (hRanks[0] === hRanks[1]) {
+      if (pairRank > bRanks[0]) primary = `Overpair (${pairWord})`;
+      else primary = `Pocket ${pairWord}`;
+    } else if (pairRank === bRanks[0]) {
+      primary = `Top Pair (${pairWord})`;
+    } else if (bRanks.length >= 2 && pairRank === bRanks[1]) {
+      primary = `Second Pair (${pairWord})`;
+    } else {
+      primary = `Pair of ${pairWord}`;
+    }
+  } else {
+    primary = `${RANK_NAME[RANKS[12 - hRanks[0]]]}-High`;
+  }
+
+  return hasFlushDraw ? `${primary} + Flush Draw` : primary;
 }
 
 /* ---------- Client-Side 7-Card Evaluator & Monte Carlo Equity Engine ---------- */
@@ -148,12 +220,12 @@ function parseCard(str) {
 function parseBoardStr(str) {
   const clean = str.replace(/[\s,\-\/]/g, "");
   if (!clean) return [];
-  if (clean.length % 2 !== 0) throw new Error("Board must be 2-char cards like 'Ks 9d 4c'");
+  if (clean.length % 2 !== 0) throw new Error("Board must be 2-character cards like 'Ks 9d 4c'");
   const cards = [];
   const seen = new Set();
   for (let i = 0; i < clean.length; i += 2) {
     const c = parseCard(clean.slice(i, i + 2));
-    if (c === null) throw new Error(`Invalid card '${clean.slice(i, i + 2)}'`);
+    if (c === null) throw new Error(`Unrecognized card '${clean.slice(i, i + 2)}'`);
     if (seen.has(c)) throw new Error(`Duplicate board card '${clean.slice(i, i + 2)}'`);
     seen.add(c);
     cards.push(c);
@@ -166,7 +238,7 @@ function parseBoardStr(str) {
 
 function parseRangeStr(input, deadSet) {
   const tokens = input.trim().split(/[\s,;]+/).filter(Boolean);
-  if (!tokens.length) throw new Error("Range cannot be empty");
+  if (!tokens.length) throw new Error("Enter at least one hand (e.g. AsKs or AA)");
   const combos = new Map();
   const addCombo = (c1, c2) => {
     if (c1 === c2 || deadSet.has(c1) || deadSet.has(c2)) return;
@@ -187,11 +259,11 @@ function parseRangeStr(input, deadSet) {
   };
   const parseCls = (s) => {
     const r1 = RANK_VAL[s[0]?.toUpperCase()], r2 = RANK_VAL[s[1]?.toUpperCase()];
-    if (r1 === undefined || r2 === undefined) throw new Error(`Invalid hand '${s}'`);
+    if (r1 === undefined || r2 === undefined) throw new Error(`Unrecognized hand '${s}'`);
     const hi = Math.max(r1, r2), lo = Math.min(r1, r2);
     if (s.length === 2) return [hi, lo, hi === lo ? "p" : "b"];
     const m = s[2].toLowerCase();
-    if (hi === lo || (m !== "s" && m !== "o")) throw new Error(`Invalid class '${s}'`);
+    if (hi === lo || (m !== "s" && m !== "o")) throw new Error(`Invalid hand class '${s}'`);
     return [hi, lo, m];
   };
 
@@ -228,7 +300,7 @@ function parseRangeStr(input, deadSet) {
         const gap = h1 - l1;
         for (let h = Math.min(h1, h2); h <= Math.max(h1, h2); h++) addClass(h, h - gap, m1);
       } else {
-        throw new Error(`Unsupported span '${part}'`);
+        throw new Error(`Unsupported range '${part}'`);
       }
     } else {
       const [hi, lo, mode] = parseCls(part);
@@ -236,7 +308,7 @@ function parseRangeStr(input, deadSet) {
     }
   }
   const out = Array.from(combos.values());
-  if (!out.length) throw new Error("No live combos remain after board cards");
+  if (!out.length) throw new Error("Those cards are already on the board");
   return out;
 }
 
@@ -245,7 +317,7 @@ function highestStraight(bits) {
     const w = 0b11111 << (hi - 4);
     if ((bits & w) === w) return hi;
   }
-  if ((bits & 0x100f) === 0x100f) return 3; // A-2-3-4-5 wheel
+  if ((bits & 0x100f) === 0x100f) return 3;
   return -1;
 }
 
@@ -311,7 +383,7 @@ function runBrowserEquity(heroStr, vilStr, boardStr, samples = 35000) {
       }
     }
   }
-  if (!matchups.length) throw new Error("Hero and villain ranges have no non-overlapping combos");
+  if (!matchups.length) throw new Error("Both hands share the same card — pick different cards");
   const needed = 5 - board.length;
   let heroPts = 0, ties = 0;
   const deck = new Int32Array(52);
@@ -360,16 +432,18 @@ let currentView = "train";
 let currentSpot = SPOTS[0];
 let currentHand = null;
 let answered = false;
+let chosenIndex = -1;
 const stats = { hands: 0, correct: 0, totalEvLoss: 0, streak: 0, history: [] };
 
 function cardHTML(code, extraClass = "") {
   const r = code[0];
   const s = code[1].toLowerCase();
-  return `<div class="card-ui ${s} ${extraClass}" aria-label="${r}${SUIT_SYM[s]}"><span class="rank">${r}</span><span class="suit">${SUIT_SYM[s]}</span></div>`;
+  return `<div class="card-ui ${s} ${extraClass}" aria-label="${RANK_NAME[r]} of ${s}"><span class="rank">${r}</span><span class="suit">${SUIT_SYM[s]}</span></div>`;
 }
 
 function dealHand() {
   answered = false;
+  chosenIndex = -1;
   const boardSet = new Set(currentSpot.board);
   let c1, c2;
   while (true) {
@@ -384,7 +458,8 @@ function dealHand() {
       const hi = Math.min(r1, r2), lo = Math.max(r1, r2);
       const label = hi === lo ? `${RANKS[hi]}${RANKS[lo]}` : `${RANKS[hi]}${RANKS[lo]}${suited ? "s" : "o"}`;
       const strat = currentSpot.strategy(hi, lo, suited);
-      currentHand = { c1, c2, hi, lo, suited, label, strat };
+      const madeHand = describeMadeHand(c1, c2, currentSpot.board);
+      currentHand = { c1, c2, hi, lo, suited, label, madeHand, strat };
       break;
     }
   }
@@ -395,23 +470,23 @@ function renderTrain() {
   document.getElementById("tr-spot-title").textContent = currentSpot.name;
   document.getElementById("tr-prompt").textContent = currentSpot.prompt;
   document.getElementById("tr-pills").innerHTML = `
-    <span class="meta-pill">Hero <strong>${currentSpot.heroPos}</strong></span>
-    <span class="meta-pill">Pot <strong>${currentSpot.pot}</strong></span>
-    <span class="meta-pill">Eff <strong>${currentSpot.stack}</strong></span>
-    <span class="meta-pill">SPR <strong>${(currentSpot.stack / currentSpot.pot).toFixed(1)}</strong></span>
+    <span class="fact-pill">Seat: <strong>${currentSpot.heroPos}</strong></span>
+    <span class="fact-pill">Pot: <strong>$${currentSpot.pot}</strong></span>
+    <span class="fact-pill">Stack: <strong>$${currentSpot.stack}</strong></span>
   `;
   document.getElementById("tr-board").innerHTML = currentSpot.board.map((c) => cardHTML(c)).join("");
   document.getElementById("tr-hero").innerHTML = cardHTML(currentHand.c1, "hero-card") + cardHTML(currentHand.c2, "hero-card");
-  document.getElementById("tr-hand-lbl").textContent = `${currentHand.label} · ${currentSpot.heroPos} to act`;
+  document.getElementById("tr-hand-lbl").innerHTML = `<span>${currentHand.madeHand}</span><span class="hand-strength-sub">(${currentHand.label})</span>`;
 
   const bar = document.getElementById("tr-actions");
   bar.innerHTML = "";
   currentSpot.actions.forEach((act, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "act-btn";
+    btn.className = "act-btn" + (answered && idx === chosenIndex ? " chosen" : "");
     btn.disabled = answered;
-    btn.innerHTML = `<span>${act}</span><span class="act-key">Key ${idx + 1}</span>`;
+    const hint = currentSpot.actionHints?.[idx] || `Key ${idx + 1}`;
+    btn.innerHTML = `<span>${act}</span><span class="act-hint">${hint} · [${idx + 1}]</span>`;
     btn.addEventListener("click", () => chooseAction(idx));
     bar.appendChild(btn);
   });
@@ -424,7 +499,8 @@ function renderTrain() {
 function chooseAction(idx) {
   if (answered || !currentHand) return;
   answered = true;
-  const { freqs, evs } = currentHand.strat;
+  chosenIndex = idx;
+  const { freqs, evs, tip } = currentHand.strat;
   const bestEv = Math.max(...evs);
   const res = gradeDecision(evs[idx], bestEv, freqs[idx], currentSpot.pot);
 
@@ -438,6 +514,7 @@ function chooseAction(idx) {
   }
   stats.history.unshift({
     hand: currentHand.label,
+    made: currentHand.madeHand,
     action: currentSpot.actions[idx],
     grade: res,
   });
@@ -445,17 +522,21 @@ function chooseAction(idx) {
   const fb = document.getElementById("tr-feedback");
   fb.classList.remove("hidden");
   document.getElementById("tr-grade").className = `grade-badge grade-${res.code}`;
-  document.getElementById("tr-grade").textContent = `${res.label} · −${res.evLoss.toFixed(2)} EV (${res.pct.toFixed(2)}% pot)`;
+  document.getElementById("tr-grade").textContent = res.label;
+  document.getElementById("tr-ev-note").textContent =
+    res.evLoss < 0.05 ? "Optimal EV" : `−$${res.evLoss.toFixed(2)} EV (${res.pct.toFixed(1)}% of pot)`;
+  document.getElementById("tr-why").textContent = tip;
+
   document.getElementById("tr-fb-bars").innerHTML = currentSpot.actions
     .map((act, i) => {
       const pct = Math.round(freqs[i] * 100);
       const col = ACTION_COLORS[act] || "var(--accent)";
       return `
         <div class="freq-row">
-          <span>${act}${i === idx ? " · You" : ""}</span>
+          <span class="freq-action">${act}${i === idx ? " (you)" : ""}</span>
           <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${col}"></div></div>
           <span class="freq-pct">${pct}%</span>
-          <span class="num" style="color:var(--text-2);text-align:right">EV ${evs[i].toFixed(1)}</span>
+          <span class="freq-ev">EV ${evs[i].toFixed(1)}</span>
         </div>`;
     })
     .join("");
@@ -467,16 +548,16 @@ function chooseAction(idx) {
 function renderStats() {
   document.getElementById("st-hands").textContent = stats.hands;
   document.getElementById("st-acc").textContent = stats.hands ? `${Math.round((stats.correct / stats.hands) * 100)}%` : "—";
-  document.getElementById("st-ev").textContent = stats.hands ? `−${(stats.totalEvLoss / stats.hands).toFixed(2)}` : "0.00";
+  document.getElementById("st-ev").textContent = stats.hands ? `$${(stats.totalEvLoss / stats.hands).toFixed(2)}` : "$0.00";
   document.getElementById("st-streak").textContent = stats.streak;
 
   const list = document.getElementById("st-history");
   if (!stats.history.length) {
-    list.innerHTML = `<div style="color:var(--text-3);font-size:12.5px">Play a hand to see decision grades here.</div>`;
+    list.innerHTML = `<div class="hist-empty">Pick an action on the table to start tracking your decisions.</div>`;
     return;
   }
   list.innerHTML = stats.history
-    .slice(0, 14)
+    .slice(0, 12)
     .map(
       (h) => `
       <div class="hist-item">
@@ -487,7 +568,7 @@ function renderStats() {
     .join("");
 }
 
-/* ---------- Explore 13x13 Strategy Matrix ---------- */
+/* ---------- Starting Hand Chart (13x13 Matrix) ---------- */
 function renderMatrix() {
   const grid = document.getElementById("ex-matrix");
   grid.innerHTML = "";
@@ -496,19 +577,19 @@ function renderMatrix() {
       const suited = c > r;
       const hi = Math.min(r, c), lo = Math.max(r, c);
       const label = r === c ? `${RANKS[r]}${RANKS[c]}` : `${RANKS[hi]}${RANKS[lo]}${suited ? "s" : "o"}`;
-      const { freqs, evs } = currentSpot.strategy(hi, lo, suited);
+      const strat = currentSpot.strategy(hi, lo, suited);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "matrix-cell";
-      const bars = freqs
+      const bars = strat.freqs
         .map((f, i) => `<span style="width:${(f * 100).toFixed(1)}%;background:${ACTION_COLORS[currentSpot.actions[i]] || "var(--accent)"}"></span>`)
         .join("");
       btn.innerHTML = `<span class="cell-bars">${bars}</span><span class="cell-lbl">${label}</span>`;
-      btn.addEventListener("mouseenter", () => inspectCell(label, freqs, evs));
+      btn.addEventListener("mouseenter", () => inspectCell(label, strat));
       btn.addEventListener("click", () => {
         grid.querySelectorAll(".selected").forEach((el) => el.classList.remove("selected"));
         btn.classList.add("selected");
-        inspectCell(label, freqs, evs);
+        inspectCell(label, strat);
       });
       grid.appendChild(btn);
     }
@@ -516,27 +597,31 @@ function renderMatrix() {
   document.getElementById("ex-legend").innerHTML = currentSpot.actions
     .map((a) => `<span class="legend-item"><span class="swatch" style="background:${ACTION_COLORS[a] || "var(--accent)"}"></span>${a}</span>`)
     .join("");
-  const aa = currentSpot.strategy(0, 0, false);
-  inspectCell("AA", aa.freqs, aa.evs);
+  inspectCell("AA", currentSpot.strategy(0, 0, false));
 }
 
-function inspectCell(label, freqs, evs) {
-  document.getElementById("ex-hand-title").textContent = `${label} · ${currentSpot.name}`;
+function inspectCell(label, strat) {
+  const { freqs, evs, tip } = strat;
+  const bestIdx = freqs.indexOf(Math.max(...freqs));
+  const bestAct = currentSpot.actions[bestIdx];
+  const bestPct = Math.round(freqs[bestIdx] * 100);
+  document.getElementById("ex-hand-title").textContent = `${label} — ${bestAct} (${bestPct}%)`;
+  document.getElementById("ex-hand-summary").textContent = tip;
   document.getElementById("ex-hand-bars").innerHTML = currentSpot.actions
     .map((act, i) => {
       const pct = Math.round(freqs[i] * 100);
       return `
         <div class="freq-row">
-          <span>${act}</span>
+          <span class="freq-action">${act}</span>
           <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${ACTION_COLORS[act] || "var(--accent)"}"></div></div>
           <span class="freq-pct">${pct}%</span>
-          <span class="num" style="color:var(--text-2);text-align:right">EV ${evs[i].toFixed(1)}</span>
+          <span class="freq-ev">EV ${evs[i].toFixed(1)}</span>
         </div>`;
     })
     .join("");
 }
 
-/* ---------- Spot Chips & Navigation ---------- */
+/* ---------- Scenario Chips & Navigation ---------- */
 function renderSpotChips() {
   for (const id of ["tr-spots", "ex-spots"]) {
     const el = document.getElementById(id);
@@ -579,13 +664,13 @@ function syncNavPill() {
   pill.style.transform = `translateX(${active.offsetLeft - 3}px)`;
 }
 
-/* ---------- Equity Lab Wiring ---------- */
+/* ---------- Win Odds Calculator ---------- */
 function initEquity() {
   const presets = [
-    { label: "AA vs KK", h: "AA", v: "KK", b: "" },
-    { label: "AKs vs QQ", h: "AKs", v: "QQ", b: "" },
+    { label: "Aces vs Kings", h: "AA", v: "KK", b: "" },
+    { label: "Ace-King vs Queens", h: "AKs", v: "QQ", b: "" },
     { label: "Flush Draw vs Set", h: "AsKs", v: "QhQd", b: "Qs 7s 2d" },
-    { label: "BTN vs BB Range", h: "JJ+,ATs+,KQs", v: "22+,A2s+,KTs+,QTs+,JTs", b: "Ks 9d 4c" },
+    { label: "Strong vs Wide Range", h: "JJ+,ATs+,KQs", v: "22+,A2s+,KTs+,QTs+,JTs", b: "Ks 9d 4c" },
   ];
   const row = document.getElementById("eq-presets");
   presets.forEach((p) => {
@@ -611,12 +696,12 @@ function initEquity() {
         document.getElementById("eq-vil").value,
         document.getElementById("eq-board").value
       );
-      document.getElementById("eq-hero-pct").textContent = `${r.heroEq.toFixed(2)}%`;
-      document.getElementById("eq-vil-pct").textContent = `${r.vilEq.toFixed(2)}%`;
+      document.getElementById("eq-hero-pct").textContent = `${r.heroEq.toFixed(1)}%`;
+      document.getElementById("eq-vil-pct").textContent = `${r.vilEq.toFixed(1)}%`;
       document.getElementById("eq-bar-h").style.width = `${r.heroEq}%`;
       document.getElementById("eq-bar-v").style.width = `${r.vilEq}%`;
       document.getElementById("eq-meta").textContent =
-        `Hero ${r.heroCombos} combos · Villain ${r.vilCombos} combos · Tie ${r.tiePct.toFixed(2)}% · ${r.samples.toLocaleString()} evals in ${r.ms.toFixed(1)} ms`;
+        `Split pot: ${r.tiePct.toFixed(1)}% · ${r.samples.toLocaleString()} simulated boards in ${r.ms.toFixed(0)} ms`;
     } catch (e) {
       err.textContent = e.message;
       err.classList.remove("hidden");
@@ -633,15 +718,15 @@ function initCommandPalette() {
   const inp = document.getElementById("cmd-input");
   const list = document.getElementById("cmd-list");
   const items = [
-    { label: "Train · GTO Spot Drills", kbd: "T", run: () => setView("train") },
-    { label: "Explore · 13×13 Strategy Matrix", kbd: "X", run: () => setView("explore") },
-    { label: "Equity Lab · Range vs Range", kbd: "⌘E", run: () => setView("equity") },
-    { label: "Local Solver · Run Rust + C++20 Engine", kbd: "L", run: () => setView("local") },
+    { label: "Practice Poker Hands", kbd: "1", run: () => setView("train") },
+    { label: "Starting Hand Chart (13×13)", kbd: "2", run: () => setView("explore") },
+    { label: "Win Odds Calculator", kbd: "⌘E", run: () => setView("equity") },
+    { label: "Run Full Desktop Solver", kbd: "4", run: () => setView("local") },
     { label: "Deal Next Hand", kbd: "Space", run: () => { setView("train"); dealHand(); } },
-    { label: "Toggle Dark / Light Theme", kbd: "Theme", run: toggleTheme },
+    { label: "Switch Light / Dark Theme", kbd: "Theme", run: toggleTheme },
     ...SPOTS.map((s) => ({
-      label: `Load Spot: ${s.name}`,
-      kbd: "Spot",
+      label: `Practice: ${s.name}`,
+      kbd: s.street,
       run: () => { currentSpot = s; renderSpotChips(); dealHand(); renderMatrix(); setView("train"); },
     })),
   ];
