@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PokerKTrainer — Practice Texas Hold'em Hands</title>
-  <meta name="description" content="Practice real Texas Hold'em betting decisions with instant feedback, a visual 13x13 starting-hand chart, and a fast win-odds calculator.">
+  <meta name="description" content="Practice real Texas Hold'em poker hands on a clean interactive table with instant coaching, a 13x13 hand chart, and a win-odds calculator.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://girnarholdings.github.io/PokerKTrainer/">
 
   <!-- Theme & Icons -->
   <meta name="theme-color" content="#0f1512" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f5f7f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#f5f4ef" media="(prefers-color-scheme: light)">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32x32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="favicon.ico" sizes="any">
@@ -56,12 +56,11 @@
 
 <header class="topbar">
   <a class="brand" href="./">
-    <img src="favicon.svg" alt="" width="24" height="24">
+    <img src="favicon.svg" alt="" width="22" height="22">
     <span>PokerKTrainer</span>
   </a>
 
-  <nav class="nav-seg" role="tablist" aria-label="Primary navigation">
-    <span class="nav-pill" aria-hidden="true"></span>
+  <nav class="nav-tabs" role="tablist" aria-label="Primary navigation">
     <button class="nav-btn active" data-view="train" role="tab" aria-selected="true">Practice</button>
     <button class="nav-btn" data-view="explore" role="tab" aria-selected="false">Hand Chart</button>
     <button class="nav-btn" data-view="equity" role="tab" aria-selected="false">Win Odds</button>
@@ -70,123 +69,143 @@
 
   <div class="spacer"></div>
 
-  <button id="btn-cmd" class="cmd-btn" type="button" title="Quick jump (⌘K)">
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <span>Jump</span>
-    <span class="kbd">⌘K</span>
-  </button>
+  <div class="top-tools">
+    <button id="btn-cmd" class="cmd-btn" type="button" title="Quick jump (⌘K)">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>Jump</span>
+      <span class="kbd">⌘K</span>
+    </button>
 
-  <a class="icon-btn" href="https://github.com/girnarholdings/PokerKTrainer" target="_blank" rel="noopener noreferrer" title="View source on GitHub" aria-label="GitHub repository">
-    <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
-  </a>
+    <a class="icon-btn" href="https://github.com/girnarholdings/PokerKTrainer" target="_blank" rel="noopener noreferrer" title="View source on GitHub" aria-label="GitHub repository">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
+    </a>
 
-  <button id="btn-theme" class="icon-btn" type="button" title="Switch Light / Dark theme" aria-label="Toggle theme">
-    <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.4 5.4 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8A9 9 0 0 0 12 3z"/></svg>
-  </button>
+    <button id="btn-theme" class="icon-btn" type="button" title="Switch Light / Dark theme" aria-label="Toggle theme">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.4 5.4 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8A9 9 0 0 0 12 3z"/></svg>
+    </button>
+  </div>
 </header>
 
 <main class="shell">
   <!-- ======================== PRACTICE VIEW ======================== -->
   <section data-section="train" class="view-section">
-    <div class="view-head">
-      <div class="view-head-copy">
-        <h1>Practice Poker Hands</h1>
-        <p class="view-sub">You're dealt two cards on a Texas Hold'em board. Pick your move and get instant coaching on what strong players do — and why.</p>
+    <div class="sub-bar">
+      <div id="tr-spots" class="spot-tabs" aria-label="Choose a practice scenario"></div>
+      <div class="session-inline" aria-label="Session stats">
+        <span>Hands <strong id="st-hands">0</strong></span>
+        <span class="session-sep" aria-hidden="true"></span>
+        <span>Good <strong id="st-acc">—</strong></span>
+        <span class="session-sep" aria-hidden="true"></span>
+        <span>Streak <strong id="st-streak">0</strong></span>
       </div>
-      <div id="tr-spots" class="chips" aria-label="Choose a practice scenario"></div>
     </div>
 
-    <div class="train-grid">
-      <div class="table-stage">
-        <div class="spot-meta-row">
-          <div class="spot-copy">
-            <h2 id="tr-spot-title" class="spot-title"></h2>
-            <p id="tr-prompt" class="spot-prompt"></p>
-          </div>
-          <div id="tr-pills" class="spot-facts"></div>
-        </div>
+    <div class="table-caption">
+      <h1 id="tr-spot-title"></h1>
+      <p id="tr-prompt"></p>
+    </div>
 
-        <div class="felt-zone">
-          <div class="card-group">
-            <span class="card-group-label">Community Board</span>
-            <div id="tr-board" class="board-row" aria-label="Community board cards"></div>
+    <!-- Real Oval Baize Poker Table -->
+    <div class="poker-table-rail">
+      <div class="poker-felt">
+        <div class="seat-villain">
+          <div class="card-backs" aria-hidden="true">
+            <span class="card-back"></span>
+            <span class="card-back"></span>
           </div>
-          <div class="card-group">
-            <span class="card-group-label">Your Hand</span>
-            <div id="tr-hero" class="hero-cards" aria-label="Your two hole cards"></div>
-            <div id="tr-hand-lbl" class="hand-strength"></div>
+          <div class="seat-meta">
+            <span id="tr-vil-name" class="seat-name"></span>
+            <span id="tr-vil-action" class="seat-action-callout"></span>
           </div>
         </div>
 
-        <div id="tr-actions" class="action-bar" aria-label="Choose your action"></div>
-
-        <div id="tr-feedback" class="feedback hidden" aria-live="polite">
-          <div class="fb-head">
-            <div class="fb-grade-row">
-              <span id="tr-grade" class="grade-badge"></span>
-              <span id="tr-ev-note" class="fb-ev-note"></span>
-            </div>
-            <button id="tr-next" class="btn primary" type="button">Next Hand (Space)</button>
+        <div class="felt-middle">
+          <div class="pot-chip-row">
+            <span class="pot-dot" aria-hidden="true"></span>
+            <span>Pot <strong id="tr-pot"></strong></span>
           </div>
-          <p id="tr-why" class="fb-why"></p>
-          <div id="tr-fb-bars" class="freq-bars"></div>
+          <div id="tr-board" class="board-row" aria-label="Community board cards"></div>
+        </div>
+
+        <div class="seat-hero">
+          <div id="tr-hero" class="hero-cards" aria-label="Your two hole cards"></div>
+          <div class="hero-info-line">
+            <span id="tr-dealer" class="dealer-btn" title="Dealer Button (you act last)">D</span>
+            <span id="tr-hand-lbl" class="hand-readout"></span>
+            <span id="tr-hand-code" class="hand-code"></span>
+            <span id="tr-stack" class="stack-readout"></span>
+          </div>
         </div>
       </div>
+    </div>
 
-      <aside class="panel">
-        <h2 class="section-title">Your Session</h2>
-        <div class="stats-grid">
-          <div class="stat-item"><span class="stat-k">Hands Played</span><span id="st-hands" class="stat-v">0</span></div>
-          <div class="stat-item"><span class="stat-k">Good Decisions</span><span id="st-acc" class="stat-v">—</span></div>
-          <div class="stat-item"><span class="stat-k">Avg Chips Lost</span><span id="st-ev" class="stat-v">0.00</span></div>
-          <div class="stat-item"><span class="stat-k">Streak</span><span id="st-streak" class="stat-v">0</span></div>
+    <!-- Tactile Action Dock -->
+    <div id="tr-actions" class="action-bar" aria-label="Choose your action"></div>
+
+    <!-- Borderless Coaching Feedback Band -->
+    <div id="tr-feedback" class="feedback hidden" aria-live="polite">
+      <div class="fb-left">
+        <div class="fb-verdict-row">
+          <span id="tr-grade" class="grade-badge"></span>
+          <span id="tr-ev-note" class="fb-ev-note"></span>
         </div>
-        <h3 class="section-label">Recent Hands</h3>
-        <div id="st-history" class="history-list"></div>
-      </aside>
+        <p id="tr-why" class="fb-why"></p>
+        <div class="fb-actions-row">
+          <button id="tr-next" class="btn primary" type="button">Next Hand <span class="kbd">Space</span></button>
+        </div>
+      </div>
+      <div id="tr-fb-bars" class="freq-bars"></div>
+    </div>
+
+    <!-- Compact Recent Hands Ticker -->
+    <div class="history-strip">
+      <span class="history-strip-label">Recent</span>
+      <div id="st-history" class="history-chips"></div>
     </div>
   </section>
 
   <!-- ======================== HAND CHART VIEW ======================== -->
   <section data-section="explore" class="view-section hidden">
-    <div class="view-head">
-      <div class="view-head-copy">
-        <h1>Starting Hand Chart</h1>
-        <p class="view-sub">See how every possible two-card hand should play in this situation. Pairs run down the diagonal, suited hands (s) are top-right, offsuit hands (o) are bottom-left.</p>
-      </div>
-      <div id="ex-spots" class="chips" aria-label="Choose a scenario"></div>
+    <div class="sub-bar">
+      <div id="ex-spots" class="spot-tabs" aria-label="Choose a scenario"></div>
     </div>
 
-    <div class="explore-grid">
-      <div class="panel">
+    <div class="view-intro">
+      <h1>Starting Hand Chart</h1>
+      <p>Every possible two-card hand in this spot. Pairs run down the diagonal, suited hands (s) are top-right, and offsuit hands (o) are bottom-left.</p>
+    </div>
+
+    <div class="explore-split">
+      <div class="matrix-col">
         <div id="ex-matrix" class="matrix-grid" role="grid" aria-label="13 by 13 starting hand chart"></div>
         <div id="ex-legend" class="legend"></div>
       </div>
-      <aside class="panel">
-        <h2 id="ex-hand-title" class="section-title">AA</h2>
-        <p id="ex-hand-summary" class="inspect-summary"></p>
+      <aside class="inspect-col">
+        <h2 id="ex-hand-title" class="inspect-title">AA</h2>
+        <p id="ex-hand-summary" class="inspect-tip"></p>
         <div id="ex-hand-bars" class="freq-bars"></div>
-        <p class="chart-guide">Hover or click any square in the chart to see the recommended play and expected value (EV).</p>
+        <p class="chart-guide">Hover or click any square in the chart to see how often strong players take each action.</p>
       </aside>
     </div>
   </section>
 
   <!-- ======================== WIN ODDS VIEW ======================== -->
   <section data-section="equity" class="view-section hidden">
-    <div class="view-head">
-      <div class="view-head-copy">
-        <h1>Win Odds Calculator</h1>
-        <p class="view-sub">Enter any two hands (or groups of hands) to see each player's percentage chance to win the pot.</p>
-      </div>
-      <div id="eq-presets" class="chips" aria-label="Example matchups"></div>
+    <div class="sub-bar">
+      <div id="eq-presets" class="spot-tabs" aria-label="Example matchups"></div>
     </div>
 
-    <div class="eq-layout">
-      <div class="panel">
+    <div class="view-intro">
+      <h1>Win Odds Calculator</h1>
+      <p>Type any two hands (or ranges) and an optional board to see each player's chance to win the pot.</p>
+    </div>
+
+    <div class="eq-split">
+      <div class="eq-form">
         <div class="field">
           <label for="eq-hero">Your Hand</label>
           <input id="eq-hero" class="input" value="AsKs" spellcheck="false" placeholder="e.g. AsKs or AA">
-          <span class="field-hint">Card codes: A K Q J T 9–2 + suit (s=♠, h=♥, d=♦, c=♣). Ranges like JJ+, AKs also work.</span>
+          <span class="field-hint">Use rank + suit (s=♠, h=♥, d=♦, c=♣) or ranges like JJ+, AKs.</span>
         </div>
         <div class="field">
           <label for="eq-vil">Opponent's Hand</label>
@@ -194,14 +213,14 @@
         </div>
         <div class="field">
           <label for="eq-board">Board Cards (optional)</label>
-          <input id="eq-board" class="input" value="Qs 7s 2d" spellcheck="false" placeholder="Leave blank for preflop, or enter 3–5 cards">
+          <input id="eq-board" class="input" value="Qs 7s 2d" spellcheck="false" placeholder="Blank for preflop, or 3–5 cards">
         </div>
         <button id="eq-run" class="btn primary wide" type="button">Calculate Win Odds</button>
         <div id="eq-err" class="eq-err hidden"></div>
       </div>
 
-      <div class="panel">
-        <h2 class="section-title">Chance to Win</h2>
+      <div class="eq-output">
+        <div id="eq-preview" class="eq-preview-row"></div>
         <div class="eq-bar">
           <div id="eq-bar-h" class="eq-hero" style="width:50%"></div>
           <div id="eq-bar-v" class="eq-vil" style="width:50%"></div>
@@ -223,34 +242,32 @@
 
   <!-- ======================== DESKTOP SOLVER VIEW ======================== -->
   <section data-section="local" class="view-section hidden">
-    <div class="view-head">
-      <div class="view-head-copy">
-        <h1>Run the Full Solver on Your Computer</h1>
-        <p class="view-sub">Want to practice your own custom boards, stack sizes, and bet trees? Run PokerKTrainer locally for full, exact game-theory solves.</p>
-      </div>
-      <a class="btn primary" href="https://github.com/girnarholdings/PokerKTrainer" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+    <div class="view-intro">
+      <h1>Run the Full Solver on Your Computer</h1>
+      <p>Solve your own custom boards, stack sizes, and bet trees locally with our C++20 solver and memory-safe Rust engine.</p>
     </div>
 
-    <div class="panel">
-      <h2 class="section-title">3-Line Setup (Linux / macOS)</h2>
-      <pre class="code-block">git clone https://github.com/girnarholdings/PokerKTrainer.git
+    <pre class="code-block">git clone https://github.com/girnarholdings/PokerKTrainer.git
 cd PokerKTrainer
 ./run.sh
 # Opens your local poker trainer at http://127.0.0.1:8765</pre>
 
-      <div class="arch-list">
-        <div class="arch-item">
-          <h3>Exact Custom Boards</h3>
-          <p>Enter any flop, turn, or river and let the C++20 solver compute optimal strategies for all 1,326 hand combinations.</p>
-        </div>
-        <div class="arch-item">
-          <h3>Multi-Core Win Odds</h3>
-          <p>A memory-safe Rust engine evaluates exact flop runouts in under 1 ms and 120,000 range matchups in under 2 ms.</p>
-        </div>
-        <div class="arch-item">
-          <h3>Private &amp; Offline</h3>
-          <p>Runs 100% locally on 127.0.0.1 with zero accounts, zero telemetry, and full PioSOLVER UPI compatibility for pros.</p>
-        </div>
+    <div>
+      <a class="btn primary" href="https://github.com/girnarholdings/PokerKTrainer" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+    </div>
+
+    <div class="arch-list">
+      <div class="arch-item">
+        <h3>Exact Custom Boards</h3>
+        <p>Enter any flop, turn, or river and compute equilibrium strategies across all 1,326 hand combinations.</p>
+      </div>
+      <div class="arch-item">
+        <h3>Multi-Core Win Odds</h3>
+        <p>A zero-unsafe Rust math core evaluates exact flop runouts in under 1 ms and 120,000 range matchups in under 2 ms.</p>
+      </div>
+      <div class="arch-item">
+        <h3>Private &amp; Offline</h3>
+        <p>Runs locally on 127.0.0.1 with zero accounts, zero telemetry, and full PioSOLVER UPI compatibility.</p>
       </div>
     </div>
   </section>
@@ -260,7 +277,7 @@ cd PokerKTrainer
   <span>PokerKTrainer · Open-source Texas Hold'em trainer &amp; solver</span>
   <span>
     <a href="https://github.com/girnarholdings/PokerKTrainer" target="_blank" rel="noopener noreferrer">GitHub</a> ·
-    Press <span class="kbd">⌘K</span> to jump anywhere
+    Press <span class="kbd">⌘K</span> to jump
   </span>
 </footer>
 
@@ -268,7 +285,7 @@ cd PokerKTrainer
 <div id="cmd-backdrop" class="cmd-backdrop" aria-hidden="true">
   <div class="cmd-box" role="dialog" aria-label="Quick Jump">
     <div class="cmd-input-row">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="cmd-input" class="cmd-input" placeholder="Jump to Practice, Hand Chart, Win Odds, or a scenario…" autocomplete="off" spellcheck="false">
       <span class="kbd">ESC</span>
     </div>

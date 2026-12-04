@@ -1,9 +1,9 @@
 /* ==========================================================================
    PokerKTrainer Web Trainer & Browser Win-Odds Engine
+   - Crisp vector SVG playing cards on warm ivory stock
+   - Oval baize poker table with opponent callout, pot, and live hand detector
    - Plain-English coaching + exact EV-loss grading (mirrors Rust grader)
-   - Live made-hand detector (tells beginners what hand they actually hold)
-   - Full 13x13 Starting Hand Chart
-   - Fast client-side 7-card Hold'em hand evaluator & Monte Carlo win odds
+   - Full 13x13 Starting Hand Chart & Monte Carlo Win-Odds Calculator
    ========================================================================== */
 
 const RANKS = ["A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"];
@@ -17,7 +17,13 @@ const RANK_PLURAL = {
   "9": "Nines", "8": "Eights", "7": "Sevens", "6": "Sixes", "5": "Fives", "4": "Fours", "3": "Threes", "2": "Twos",
 };
 const SUITS = ["c", "d", "h", "s"];
-const SUIT_SYM = { s: "♠", h: "♥", d: "♦", c: "♣" };
+
+const SUIT_SVG = {
+  s: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2C8.3 7.1 4 10.6 4 14.4c0 2.7 2.1 4.6 4.6 4.6 1.4 0 2.6-.6 3.4-1.6.8 1 2 1.6 3.4 1.6 2.5 0 4.6-1.9 4.6-4.6 0-3.8-4.3-7.3-8-12.2Zm-2.4 19.6h4.8l-1.5-3.6h-1.8l-1.5 3.6Z"/></svg>`,
+  h: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.2 4.6 13.7C2.6 11.7 2.5 8.4 4.5 6.3c1.9-2 5.1-2 7 0l.5.6.5-.6c1.9-2 5.1-2 7 0 2 2.1 1.9 5.4-.1 7.4L12 21.2Z"/></svg>`,
+  d: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2 20.2 12 12 21.8 3.8 12 12 2.2Z"/></svg>`,
+  c: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.2a4.1 4.1 0 0 0-3.7 5.9A4.2 4.2 0 1 0 10.7 17c.5-.2.9-.5 1.3-.9.4.4.8.7 1.3.9a4.2 4.2 0 1 0 2.4-7.9A4.1 4.1 0 0 0 12 3.2Zm-2.3 18.6h4.6l-1.4-4h-1.8l-1.4 4Z"/></svg>`,
+};
 
 const ACTION_COLORS = {
   Fold: "var(--act-fold)",
@@ -33,17 +39,17 @@ const ACTION_COLORS = {
 const SPOTS = [
   {
     id: "btn-bb-srp",
-    name: "Betting After the Flop",
-    shortTag: "BTN vs BB · Flop",
+    name: "Flop Continuation",
     street: "Flop",
-    heroPos: "Button (act last)",
+    heroIsDealer: true,
     villainPos: "Big Blind",
+    villainAction: "Checked to you",
     board: ["Ks", "9d", "4c"],
     pot: 55,
     stack: 975,
-    prompt: "You raised before the flop and the Big Blind called. They check to you on K♠ 9♦ 4♣ — do you check back or bet?",
+    prompt: "You raised before the flop and the Big Blind called. They check to you — check back or bet?",
     actions: ["Check", "Bet 33%", "Bet 75%"],
-    actionHints: ["See free turn", "$18 small bet", "$41 big bet"],
+    actionHints: ["Free turn card", "$18 small bet", "$41 big bet"],
     strategy(r1, r2, suited) {
       const hi = Math.min(r1, r2);
       const lo = Math.max(r1, r2);
@@ -62,15 +68,15 @@ const SPOTS = [
   },
   {
     id: "co-bb-3bp",
-    name: "Big Pot on an Ace Flop",
-    shortTag: "3-Bet Pot · Flop",
+    name: "Big Pot on Ace Flop",
     street: "Flop",
-    heroPos: "Big Blind (act first)",
+    heroIsDealer: false,
     villainPos: "Cutoff",
+    villainAction: "Waiting on your move",
     board: ["Ah", "Qs", "7h"],
     pot: 200,
     stack: 900,
-    prompt: "You re-raised before the flop and your opponent called. The flop is A♥ Q♠ 7♥ and you act first.",
+    prompt: "You re-raised before the flop and your opponent called. You act first on an Ace-Queen-Seven flop.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Let opponent act", "$66 small bet", "$150 big bet"],
     strategy(r1, r2, suited) {
@@ -89,15 +95,15 @@ const SPOTS = [
   },
   {
     id: "sb-bb-river",
-    name: "Call or Fold on the River?",
-    shortTag: "River Decision",
+    name: "River Call or Fold",
     street: "River",
-    heroPos: "Big Blind (act last)",
+    heroIsDealer: true,
     villainPos: "Small Blind",
+    villainAction: "Bet $105 (75% pot)",
     board: ["Jd", "8d", "4s", "2c", "9h"],
     pot: 140,
     stack: 260,
-    prompt: "Final card is out (J♦ 8♦ 4♠ 2♣ 9♥). Your opponent bets $105 into a $140 pot — they either have a monster or a bluff.",
+    prompt: "Final card is out. Your opponent bets $105 into a $140 pot — they either have a monster or a bluff.",
     actions: ["Fold", "Call", "All-in"],
     actionHints: ["Give up pot", "Pay $105 to see", "Shove $260"],
     strategy(r1, r2, suited) {
@@ -115,17 +121,17 @@ const SPOTS = [
   },
   {
     id: "btn-bb-paired",
-    name: "Paired Board Continuation",
-    shortTag: "Paired Flop",
+    name: "Paired Board",
     street: "Flop",
-    heroPos: "Button (act last)",
+    heroIsDealer: true,
     villainPos: "Big Blind",
+    villainAction: "Checked to you",
     board: ["Tc", "Td", "6s"],
     pot: 55,
     stack: 975,
-    prompt: "The flop has two Tens (T♣ T♦ 6♠) and your opponent checks. Neither player hits trips often, so small bets work very well.",
+    prompt: "The flop has two Tens and your opponent checks. Neither player hits trips often, so small bets shine.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
-    actionHints: ["See free turn", "$18 small bet", "$41 big bet"],
+    actionHints: ["Free turn card", "$18 small bet", "$41 big bet"],
     strategy(r1, r2, suited) {
       const hi = Math.min(r1, r2);
       const lo = Math.max(r1, r2);
@@ -139,6 +145,24 @@ const SPOTS = [
     },
   },
 ];
+
+/* ---------- Authentic Ivory Playing Card Renderer ---------- */
+function cardHTML(code, variant = "") {
+  const r = code[0].toUpperCase();
+  const s = code[1].toLowerCase();
+  const dispRank = r === "T" ? "10" : r;
+  const svg = SUIT_SVG[s] || "";
+  const showBottomRight = variant.includes("hero-card");
+  return `
+    <div class="playing-card ${s} ${variant}" aria-label="${RANK_NAME[r] || r} of ${s}">
+      <span class="card-corner">
+        <span class="card-rank">${dispRank}</span>
+        <span class="card-pip-sm">${svg}</span>
+      </span>
+      <span class="card-center-pip">${svg}</span>
+      ${showBottomRight ? `<span class="card-corner card-corner-br" aria-hidden="true"><span class="card-rank">${dispRank}</span><span class="card-pip-sm">${svg}</span></span>` : ""}
+    </div>`;
+}
 
 /* ---------- Decision Grader (Mirrors Rust pokerktrainer-core::grader) ---------- */
 function gradeDecision(evChosen, evBest, freqChosen, pot) {
@@ -162,9 +186,7 @@ function describeMadeHand(c1Str, c2Str, boardStrs) {
   const hRanks = hole.map((c) => c >> 2).sort((a, b) => b - a);
   const bRanks = board.map((c) => c >> 2).sort((a, b) => b - a);
   const hSuits = hole.map((c) => c & 3);
-  const bSuits = board.map((c) => c & 3);
 
-  // Check for flush draw on flop/turn
   let hasFlushDraw = false;
   if (board.length < 5 && cat < 5) {
     const suitCounts = [0, 0, 0, 0];
@@ -190,10 +212,9 @@ function describeMadeHand(c1Str, c2Str, boardStrs) {
     const boardPairCounts = {};
     bRanks.forEach((r) => { boardPairCounts[r] = (boardPairCounts[r] || 0) + 1; });
     if (boardPairCounts[pairRank] >= 2 && !hRanks.includes(pairRank)) {
-      primary = `${RANK_NAME[RANKS[12 - hRanks[0]]]}-High (board paired)`;
+      primary = `${RANK_NAME[RANKS[12 - hRanks[0]]]}-High`;
     } else if (hRanks[0] === hRanks[1]) {
-      if (pairRank > bRanks[0]) primary = `Overpair (${pairWord})`;
-      else primary = `Pocket ${pairWord}`;
+      primary = pairRank > bRanks[0] ? `Overpair (${pairWord})` : `Pocket ${pairWord}`;
     } else if (pairRank === bRanks[0]) {
       primary = `Top Pair (${pairWord})`;
     } else if (bRanks.length >= 2 && pairRank === bRanks[1]) {
@@ -435,12 +456,6 @@ let answered = false;
 let chosenIndex = -1;
 const stats = { hands: 0, correct: 0, totalEvLoss: 0, streak: 0, history: [] };
 
-function cardHTML(code, extraClass = "") {
-  const r = code[0];
-  const s = code[1].toLowerCase();
-  return `<div class="card-ui ${s} ${extraClass}" aria-label="${RANK_NAME[r]} of ${s}"><span class="rank">${r}</span><span class="suit">${SUIT_SYM[s]}</span></div>`;
-}
-
 function dealHand() {
   answered = false;
   chosenIndex = -1;
@@ -469,14 +484,15 @@ function dealHand() {
 function renderTrain() {
   document.getElementById("tr-spot-title").textContent = currentSpot.name;
   document.getElementById("tr-prompt").textContent = currentSpot.prompt;
-  document.getElementById("tr-pills").innerHTML = `
-    <span class="fact-pill">Seat: <strong>${currentSpot.heroPos}</strong></span>
-    <span class="fact-pill">Pot: <strong>$${currentSpot.pot}</strong></span>
-    <span class="fact-pill">Stack: <strong>$${currentSpot.stack}</strong></span>
-  `;
+  document.getElementById("tr-vil-name").textContent = currentSpot.villainPos;
+  document.getElementById("tr-vil-action").textContent = currentSpot.villainAction;
+  document.getElementById("tr-pot").textContent = `$${currentSpot.pot}`;
   document.getElementById("tr-board").innerHTML = currentSpot.board.map((c) => cardHTML(c)).join("");
   document.getElementById("tr-hero").innerHTML = cardHTML(currentHand.c1, "hero-card") + cardHTML(currentHand.c2, "hero-card");
-  document.getElementById("tr-hand-lbl").innerHTML = `<span>${currentHand.madeHand}</span><span class="hand-strength-sub">(${currentHand.label})</span>`;
+  document.getElementById("tr-dealer").classList.toggle("hidden", !currentSpot.heroIsDealer);
+  document.getElementById("tr-hand-lbl").textContent = currentHand.madeHand;
+  document.getElementById("tr-hand-code").textContent = currentHand.label;
+  document.getElementById("tr-stack").textContent = `Stack $${currentSpot.stack}`;
 
   const bar = document.getElementById("tr-actions");
   bar.innerHTML = "";
@@ -484,9 +500,15 @@ function renderTrain() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "act-btn" + (answered && idx === chosenIndex ? " chosen" : "");
+    btn.style.setProperty("--act-color", ACTION_COLORS[act] || "var(--accent)");
     btn.disabled = answered;
-    const hint = currentSpot.actionHints?.[idx] || `Key ${idx + 1}`;
-    btn.innerHTML = `<span>${act}</span><span class="act-hint">${hint} · [${idx + 1}]</span>`;
+    const hint = currentSpot.actionHints?.[idx] || "";
+    btn.innerHTML = `
+      <span class="act-left">
+        <span class="act-name">${act}</span>
+        <span class="act-sub">${hint}</span>
+      </span>
+      <span class="kbd">${idx + 1}</span>`;
     btn.addEventListener("click", () => chooseAction(idx));
     bar.appendChild(btn);
   });
@@ -514,7 +536,6 @@ function chooseAction(idx) {
   }
   stats.history.unshift({
     hand: currentHand.label,
-    made: currentHand.madeHand,
     action: currentSpot.actions[idx],
     grade: res,
   });
@@ -524,7 +545,7 @@ function chooseAction(idx) {
   document.getElementById("tr-grade").className = `grade-badge grade-${res.code}`;
   document.getElementById("tr-grade").textContent = res.label;
   document.getElementById("tr-ev-note").textContent =
-    res.evLoss < 0.05 ? "Optimal EV" : `−$${res.evLoss.toFixed(2)} EV (${res.pct.toFixed(1)}% of pot)`;
+    res.evLoss < 0.05 ? "Optimal EV" : `−$${res.evLoss.toFixed(2)} EV (${res.pct.toFixed(1)}% pot)`;
   document.getElementById("tr-why").textContent = tip;
 
   document.getElementById("tr-fb-bars").innerHTML = currentSpot.actions
@@ -548,22 +569,22 @@ function chooseAction(idx) {
 function renderStats() {
   document.getElementById("st-hands").textContent = stats.hands;
   document.getElementById("st-acc").textContent = stats.hands ? `${Math.round((stats.correct / stats.hands) * 100)}%` : "—";
-  document.getElementById("st-ev").textContent = stats.hands ? `$${(stats.totalEvLoss / stats.hands).toFixed(2)}` : "$0.00";
   document.getElementById("st-streak").textContent = stats.streak;
 
   const list = document.getElementById("st-history");
   if (!stats.history.length) {
-    list.innerHTML = `<div class="hist-empty">Pick an action on the table to start tracking your decisions.</div>`;
+    list.innerHTML = `<span style="color:var(--subtle)">Play a hand above to track your decisions.</span>`;
     return;
   }
   list.innerHTML = stats.history
-    .slice(0, 12)
+    .slice(0, 10)
     .map(
       (h) => `
-      <div class="hist-item">
-        <span><strong>${h.hand}</strong> · ${h.action}</span>
-        <span class="grade-badge grade-${h.grade.code}">${h.grade.label}</span>
-      </div>`
+      <span class="hist-pill">
+        <span class="hist-dot ${h.grade.code}" aria-hidden="true"></span>
+        <strong>${h.hand}</strong>
+        <span>${h.action}</span>
+      </span>`
     )
     .join("");
 }
@@ -621,7 +642,7 @@ function inspectCell(label, strat) {
     .join("");
 }
 
-/* ---------- Scenario Chips & Navigation ---------- */
+/* ---------- Scenario Tabs & Navigation ---------- */
 function renderSpotChips() {
   for (const id of ["tr-spots", "ex-spots"]) {
     const el = document.getElementById(id);
@@ -629,7 +650,7 @@ function renderSpotChips() {
     for (const s of SPOTS) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "chip" + (s.id === currentSpot.id ? " active" : "");
+      b.className = "spot-tab" + (s.id === currentSpot.id ? " active" : "");
       b.textContent = s.name;
       b.addEventListener("click", () => {
         currentSpot = s;
@@ -652,19 +673,40 @@ function setView(view) {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
   });
-  syncNavPill();
 }
 
-function syncNavPill() {
-  const nav = document.querySelector(".nav-seg");
-  const pill = nav?.querySelector(".nav-pill");
-  const active = nav?.querySelector(".nav-btn.active");
-  if (!pill || !active) return;
-  pill.style.width = `${active.offsetWidth}px`;
-  pill.style.transform = `translateX(${active.offsetLeft - 3}px)`;
+/* ---------- Win Odds Calculator + Live Card Preview ---------- */
+function extractExactCards(str) {
+  const clean = str.trim().replace(/[\s,\-\/]/g, "");
+  if (!clean || clean.length % 2 !== 0 || clean.length > 10) return [];
+  const out = [];
+  for (let i = 0; i < clean.length; i += 2) {
+    const tok = clean.slice(i, i + 2);
+    if (parseCard(tok) === null) return [];
+    out.push(tok);
+  }
+  return out;
 }
 
-/* ---------- Win Odds Calculator ---------- */
+function renderEqPreview(hStr, vStr, bStr) {
+  const box = document.getElementById("eq-preview");
+  const hc = extractExactCards(hStr);
+  const vc = extractExactCards(vStr);
+  const bc = extractExactCards(bStr);
+  const parts = [];
+  if (hc.length === 2) {
+    parts.push(`<div class="eq-preview-group"><span class="stat-k">You</span><div class="eq-preview-cards">${hc.map((c) => cardHTML(c, "mini")).join("")}</div></div>`);
+  }
+  if (vc.length === 2) {
+    parts.push(`<div class="eq-preview-group"><span class="stat-k">Opponent</span><div class="eq-preview-cards">${vc.map((c) => cardHTML(c, "mini")).join("")}</div></div>`);
+  }
+  if (bc.length >= 3) {
+    parts.push(`<div class="eq-preview-group"><span class="stat-k">Board</span><div class="eq-preview-cards">${bc.map((c) => cardHTML(c, "mini")).join("")}</div></div>`);
+  }
+  box.innerHTML = parts.join("");
+  box.classList.toggle("hidden", parts.length === 0);
+}
+
 function initEquity() {
   const presets = [
     { label: "Aces vs Kings", h: "AA", v: "KK", b: "" },
@@ -673,12 +715,14 @@ function initEquity() {
     { label: "Strong vs Wide Range", h: "JJ+,ATs+,KQs", v: "22+,A2s+,KTs+,QTs+,JTs", b: "Ks 9d 4c" },
   ];
   const row = document.getElementById("eq-presets");
-  presets.forEach((p) => {
+  presets.forEach((p, idx) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "chip";
+    b.className = "spot-tab" + (idx === 2 ? " active" : "");
     b.textContent = p.label;
     b.addEventListener("click", () => {
+      row.querySelectorAll(".spot-tab").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
       document.getElementById("eq-hero").value = p.h;
       document.getElementById("eq-vil").value = p.v;
       document.getElementById("eq-board").value = p.b;
@@ -690,12 +734,12 @@ function initEquity() {
   function computeEq() {
     const err = document.getElementById("eq-err");
     err.classList.add("hidden");
+    const hVal = document.getElementById("eq-hero").value;
+    const vVal = document.getElementById("eq-vil").value;
+    const bVal = document.getElementById("eq-board").value;
+    renderEqPreview(hVal, vVal, bVal);
     try {
-      const r = runBrowserEquity(
-        document.getElementById("eq-hero").value,
-        document.getElementById("eq-vil").value,
-        document.getElementById("eq-board").value
-      );
+      const r = runBrowserEquity(hVal, vVal, bVal);
       document.getElementById("eq-hero-pct").textContent = `${r.heroEq.toFixed(1)}%`;
       document.getElementById("eq-vil-pct").textContent = `${r.vilEq.toFixed(1)}%`;
       document.getElementById("eq-bar-h").style.width = `${r.heroEq}%`;
@@ -788,7 +832,6 @@ window.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   document.getElementById("btn-theme").addEventListener("click", toggleTheme);
   document.getElementById("tr-next").addEventListener("click", dealHand);
-  window.addEventListener("resize", syncNavPill);
 
   renderSpotChips();
   dealHand();
