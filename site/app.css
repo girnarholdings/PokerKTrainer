@@ -613,6 +613,10 @@ p {
   gap: 2px;
 }
 
+.hero-cards .playing-card:first-child .card-corner-br {
+  display: none;
+}
+
 .card-corner-br {
   top: auto;
   left: auto;
@@ -699,16 +703,6 @@ p {
   transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
 }
 
-.act-btn::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--act-color, var(--accent));
-}
-
 .act-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--act-color, var(--accent));
@@ -725,8 +719,42 @@ p {
 
 .act-btn.chosen {
   opacity: 1;
-  border-color: var(--act-color, var(--accent));
+  border-color: var(--line-strong);
   background: var(--bg-hover);
+}
+
+.act-btn.best {
+  opacity: 1;
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.act-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--act-color, var(--accent));
+  flex: none;
+}
+
+.act-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  background: var(--bg-hover);
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+}
+
+.act-tag.best {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: transparent;
 }
 
 .act-left {
@@ -737,11 +765,15 @@ p {
 }
 
 .act-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 640;
 }
 
 .act-sub {
+  padding-left: 16px;
   font-size: 12px;
   color: var(--muted);
 }
@@ -778,10 +810,15 @@ p {
   font-weight: 660;
 }
 
-.grade-perfect,
-.grade-good {
+.grade-perfect {
   background: var(--ok-soft);
   color: var(--ok);
+}
+
+.grade-good {
+  background: var(--bg-hover);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .grade-inaccuracy {
@@ -860,15 +897,22 @@ p {
 
 .freq-row {
   display: grid;
-  grid-template-columns: 112px 1fr 44px 68px;
+  grid-template-columns: 150px 1fr 44px 68px;
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
 }
 
 .freq-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--fg);
   font-weight: 540;
+}
+
+.freq-row.is-best .freq-action {
+  font-weight: 680;
 }
 
 .freq-track {
@@ -905,6 +949,8 @@ p {
   border-top: 1px solid var(--line);
   overflow-x: auto;
   font-size: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .history-strip-label {
@@ -942,7 +988,8 @@ p {
   border-radius: 50%;
 }
 
-.hist-dot.perfect, .hist-dot.good { background: var(--ok); }
+.hist-dot.perfect { background: var(--ok); }
+.hist-dot.good { background: var(--muted); }
 .hist-dot.inaccuracy { background: var(--warn); }
 .hist-dot.mistake, .hist-dot.blunder { background: var(--danger); }
 
@@ -1334,10 +1381,43 @@ p {
 }
 
 /* ---------- Responsive ---------- */
+.nav-btn {
+  white-space: nowrap;
+}
+
 @media (max-width: 860px) {
+  /* Two rows on narrow screens: brand + tools, then the section tabs (scrollable). */
   .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0;
     padding: 0 16px;
     gap: 12px;
+  }
+
+  .brand {
+    height: 48px;
+  }
+
+  .nav-tabs {
+    order: 3;
+    flex: 0 0 100%;
+    height: 42px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-btn:first-child {
+    padding-left: 0;
+  }
+
+  .nav-btn:first-child.active::after {
+    left: 0;
   }
 
   .shell {
@@ -1376,6 +1456,45 @@ p {
     padding-top: 20px;
     border-left: none;
     border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 520px) {
+  /* Touch screens: the quick-jump button is icon-only. */
+  .cmd-btn {
+    width: 30px;
+    padding: 0;
+  }
+
+  .cmd-btn > span {
+    display: none;
+  }
+
+  .freq-row {
+    grid-template-columns: 118px 1fr 36px 58px;
+    gap: 8px;
+  }
+  .action-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .act-btn {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 11px 10px;
+  }
+
+  .act-btn .kbd,
+  .btn .kbd {
+    display: none;
+  }
+
+  .act-sub {
+    padding-left: 0;
+    font-size: 11.5px;
+    text-align: left;
   }
 }
 

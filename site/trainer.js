@@ -17,6 +17,7 @@ const RANK_PLURAL = {
   "9": "Nines", "8": "Eights", "7": "Sevens", "6": "Sixes", "5": "Fives", "4": "Fours", "3": "Threes", "2": "Twos",
 };
 const SUITS = ["c", "d", "h", "s"];
+const SUIT_NAME = { c: "Clubs", d: "Diamonds", h: "Hearts", s: "Spades" };
 
 const SUIT_SVG = {
   s: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2C8.3 7.1 4 10.6 4 14.4c0 2.7 2.1 4.6 4.6 4.6 1.4 0 2.6-.6 3.4-1.6.8 1 2 1.6 3.4 1.6 2.5 0 4.6-1.9 4.6-4.6 0-3.8-4.3-7.3-8-12.2Zm-2.4 19.6h4.8l-1.5-3.6h-1.8l-1.5 3.6Z"/></svg>`,
@@ -36,6 +37,13 @@ const ACTION_COLORS = {
   "All-in": "var(--act-allin)",
 };
 
+/* ---------- Spots ----------
+   Each spot buckets a hand by what it actually makes on the board (via classifyHand and the
+   real 7-card evaluator), then looks up that bucket's strategy. Strategy rows are
+   freqs/evs per action (in spot.actions order) plus a plain-English tip; "{hand}" and
+   "{draw}" in a tip are filled from the dealt hand.
+   Invariant, checked by tests/test_trainer.mjs: the most frequent action is the highest-EV
+   action, and any action played 25%+ of the time is within 0.25% pot of it (a true mix). */
 const SPOTS = [
   {
     id: "btn-bb-srp",
@@ -50,20 +58,29 @@ const SPOTS = [
     prompt: "You raised before the flop and the Big Blind called. They check to you — check back or bet?",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Free turn card", "$18 small bet", "$41 big bet"],
-    strategy(r1, r2, suited) {
-      const hi = Math.min(r1, r2);
-      const lo = Math.max(r1, r2);
-      const isPair = r1 === r2;
-      if (isPair && hi === 1) return { freqs: [0.15, 0.55, 0.30], evs: [42.1, 43.4, 43.2], tip: "You flopped top set (three Kings). Betting builds the pot right away while worse pairs and draws are still willing to call." };
-      if (isPair && (hi === 5 || hi === 10)) return { freqs: [0.12, 0.48, 0.40], evs: [38.5, 40.2, 40.1], tip: "Three of a kind is a monster on a dry board. Bet now to start building a big pot against any King or Nine." };
-      if (hi === 1) return { freqs: [0.18, 0.62, 0.20], evs: [34.2, 35.8, 35.4], tip: "Top pair on a dry King-high board plays best with a small 33% bet — it gets called by weaker pairs and Ace-high without risking too much." };
-      if (isPair && hi === 0) return { freqs: [0.22, 0.58, 0.20], evs: [39.0, 40.1, 39.7], tip: "Pocket Aces is an overpair. A small bet extracts steady value from Kings, Nines, and floaters." };
-      if (isPair && hi >= 2 && hi <= 4) return { freqs: [0.58, 0.36, 0.06], evs: [26.8, 26.5, 25.1], tip: "A medium pocket pair below the King has solid showdown value. Checking keeps the pot small so you don't get blown off your hand." };
-      if (hi === 5 || lo === 5) return { freqs: [0.46, 0.44, 0.10], evs: [27.4, 27.3, 26.0], tip: "Middle pair (Nines) can mix between checking to control the pot and betting small for thin value." };
-      if (suited && hi <= 3 && lo <= 5) return { freqs: [0.28, 0.52, 0.20], evs: [23.2, 23.9, 23.5], tip: "High cards with backdoor flush/straight potential make great small-bet bluffs — they force folds now and can improve on the turn." };
-      if (suited && lo - hi === 1 && hi >= 4 && hi <= 8) return { freqs: [0.30, 0.40, 0.30], evs: [19.4, 20.1, 20.0], tip: "Suited connectors have draw potential. Betting puts pressure on weak pairs while keeping a chance to hit a straight or flush." };
-      if (hi === 0 && suited) return { freqs: [0.25, 0.55, 0.20], evs: [24.0, 24.7, 24.2], tip: "Suited Ace-high has backdoor equity and blocks Ace-King. A small bet often wins the pot on the spot." };
-      return { freqs: [0.64, 0.30, 0.06], evs: [15.8, 15.4, 14.1], tip: "With little connection to this board, checking back saves chips instead of bluffing into a player who can easily call." };
+    bucket(h) {
+      if (MONSTER.has(h.key)) return "monster";
+      if (h.key === "overpair") return "overpair";
+      if (h.key === "top-pair") return h.kicker >= 8 ? "tp-good" : "tp-weak";
+      if (h.key === "underpair-high") return "pp-mid";
+      if (h.key === "middle-pair") return "mid-pair";
+      if (h.key === "bottom-pair" || h.key === "small-pair") return "weak-pair";
+      if (h.draw) return "draw";
+      if (h.key === "ace-high") return "ace-high";
+      return h.bdfd ? "bdfd-air" : "air";
+    },
+    table: {
+      monster: { freqs: [0.15, 0.35, 0.50], evs: [43.9, 44.4, 44.5], tip: "{hand} on a dry board. Bet big now — Kings, Nines and draws pay you off, and checking hands out a free card." },
+      overpair: { freqs: [0.20, 0.55, 0.25], evs: [39.6, 40.1, 40.0], tip: "{hand} beat every King. A small bet gets called by Kings, Nines and pocket pairs." },
+      "tp-good": { freqs: [0.10, 0.60, 0.30], evs: [35.2, 35.9, 35.8], tip: "{hand}. A small bet gets value from weaker Kings, Nines and Ace-high without risking much." },
+      "tp-weak": { freqs: [0.30, 0.65, 0.05], evs: [31.3, 31.4, 30.6], tip: "{hand}. Bet small for value, but don't build a big pot that only better Kings will call." },
+      "pp-mid": { freqs: [0.58, 0.36, 0.06], evs: [26.8, 26.7, 25.6], tip: "{hand} sit below the King. Checking keeps the pot small and gets you to showdown cheaply." },
+      "mid-pair": { freqs: [0.55, 0.40, 0.05], evs: [24.9, 24.8, 23.6], tip: "{hand} has showdown value but hates a raise. Mostly check, sometimes bet small." },
+      "weak-pair": { freqs: [0.62, 0.35, 0.03], evs: [19.9, 19.8, 18.3], tip: "{hand} wins some showdowns but can't take pressure. Check and take the free card." },
+      draw: { freqs: [0.35, 0.55, 0.10], evs: [20.9, 21.0, 20.6], tip: "{draw}. A small bet can win the pot now, and you still have outs when called." },
+      "ace-high": { freqs: [0.30, 0.62, 0.08], evs: [17.9, 18.0, 17.4], tip: "Ace-high often wins the pot with a cheap bet, and it blocks your opponent's best Aces." },
+      "bdfd-air": { freqs: [0.40, 0.50, 0.10], evs: [14.9, 15.0, 14.5], tip: "No pair, but two more cards of your suit make a flush. A cheap bet wins often and you can still improve." },
+      air: { freqs: [0.64, 0.30, 0.06], evs: [12.0, 11.9, 11.2], tip: "You missed this board. Checking saves chips — a bet here gets called by too many Kings and Nines." },
     },
   },
   {
@@ -79,18 +96,27 @@ const SPOTS = [
     prompt: "You re-raised before the flop and your opponent called. You act first on an Ace-Queen-Seven flop.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Let opponent act", "$66 small bet", "$150 big bet"],
-    strategy(r1, r2, suited) {
-      const hi = Math.min(r1, r2);
-      const lo = Math.max(r1, r2);
-      const isPair = r1 === r2;
-      if (hi === 0 && lo === 2) return { freqs: [0.10, 0.52, 0.38], evs: [152.0, 156.4, 156.1], tip: "Top two pair (Aces & Queens) wants to build a big pot immediately and charge heart draws." };
-      if (isPair && (hi === 0 || hi === 2 || hi === 7)) return { freqs: [0.18, 0.50, 0.32], evs: [160.2, 163.5, 163.1], tip: "You flopped a set in a big pot. Betting gets paid by any Ace, Queen, or flush draw." };
-      if (hi === 0) return { freqs: [0.24, 0.60, 0.16], evs: [132.4, 134.8, 133.9], tip: "Top pair of Aces is strong here. A small 33% bet keeps worse Queens, pocket pairs, and draws calling." };
-      if (hi === 2 || lo === 2) return { freqs: [0.56, 0.38, 0.06], evs: [104.2, 103.6, 100.1], tip: "Second pair (Queens) is a good medium-strength hand. Checking protects your range and avoids bloating the pot against an Ace." };
-      if (isPair && hi === 1) return { freqs: [0.68, 0.28, 0.04], evs: [96.0, 94.8, 90.2], tip: "Pocket Kings is strong, but an Ace on the board is scary. Checking keeps the pot controlled so you can comfortably call a bet." };
-      if (hi === 1 && lo <= 4) return { freqs: [0.22, 0.48, 0.30], evs: [84.5, 86.2, 85.9], tip: "You have a gutshot straight draw (and high cards). Betting puts pressure on medium pairs while you still have outs to the nuts." };
-      if (suited && hi <= 4) return { freqs: [0.34, 0.42, 0.24], evs: [78.0, 79.1, 78.6], tip: "Suited broadway cards have strong draw potential; mixing in a bet applies pressure and builds the pot when you hit." };
-      return { freqs: [0.72, 0.24, 0.04], evs: [58.2, 57.1, 53.0], tip: "Out of position with a weak hand in a large pot, checking is the disciplined play — don't throw chips away." };
+    bucket(h) {
+      if (MONSTER.has(h.key)) return "monster";
+      if (h.draw === "flush-draw") return "flush-draw";
+      if (h.key === "top-pair") return h.kicker >= 9 ? "tp-good" : "tp-weak";
+      if (h.key === "underpair-high") return "kk";
+      if (h.key === "middle-pair") return "second-pair";
+      if (h.key === "bottom-pair" || h.key === "small-pair") return "weak-pair";
+      if (h.draw) return "draw";
+      return h.bdfd ? "bdfd-air" : "air";
+    },
+    table: {
+      monster: { freqs: [0.15, 0.50, 0.35], evs: [159.0, 160.4, 160.2], tip: "{hand} in a big pot. Bet now — Aces, Queens and heart draws will all pay you." },
+      "flush-draw": { freqs: [0.20, 0.35, 0.45], evs: [95.0, 96.0, 96.2], tip: "{hand}. Bet big: you can win the pot right away, and you have plenty of outs when called." },
+      "tp-good": { freqs: [0.20, 0.60, 0.20], evs: [133.8, 134.8, 134.2], tip: "{hand}. A small bet keeps worse Aces, Queens and draws calling." },
+      "tp-weak": { freqs: [0.45, 0.50, 0.05], evs: [119.6, 119.8, 117.4], tip: "{hand}. Bet small for thin value or check — don't bloat the pot against better Aces." },
+      kk: { freqs: [0.68, 0.28, 0.04], evs: [96.0, 95.7, 90.2], tip: "Pocket Kings are strong, but the Ace is scary. Check to keep the pot controlled, then call a bet." },
+      "second-pair": { freqs: [0.56, 0.38, 0.06], evs: [100.4, 100.1, 96.5], tip: "{hand} is medium strength. Check and keep the pot manageable against Aces." },
+      "weak-pair": { freqs: [0.75, 0.22, 0.03], evs: [70.0, 69.0, 64.0], tip: "{hand} out of position in a big pot. Check, and be ready to let it go." },
+      draw: { freqs: [0.25, 0.50, 0.25], evs: [84.1, 84.5, 84.2], tip: "{draw}. A small bet pressures medium pairs while you still have outs." },
+      "bdfd-air": { freqs: [0.50, 0.40, 0.10], evs: [62.1, 62.0, 60.0], tip: "No pair, but two more hearts would make a flush. Mostly check; a small bet works as an occasional bluff." },
+      air: { freqs: [0.72, 0.24, 0.04], evs: [55.0, 54.2, 50.5], tip: "Out of position with nothing in a big pot. Check — don't throw chips away." },
     },
   },
   {
@@ -106,17 +132,31 @@ const SPOTS = [
     prompt: "Final card is out. Your opponent bets $105 into a $140 pot — they either have a monster or a bluff.",
     actions: ["Fold", "Call", "All-in"],
     actionHints: ["Give up pot", "Pay $105 to see", "Shove $260"],
-    strategy(r1, r2, suited) {
-      const hi = Math.min(r1, r2);
-      const lo = Math.max(r1, r2);
-      const isPair = r1 === r2;
-      if ((hi === 2 && lo === 4) || (hi === 4 && lo === 7)) return { freqs: [0.00, 0.18, 0.82], evs: [0.0, 178.0, 196.4], tip: "You made a straight on the river! Going all-in gets maximum value from two pairs, sets, and stubborn top pairs." };
-      if (isPair && (hi === 3 || hi === 5 || hi === 6)) return { freqs: [0.00, 0.30, 0.70], evs: [0.0, 152.0, 162.5], tip: "Three of a kind is near the top of your range. Shoving all-in extracts big value from strong one-pair and two-pair hands." };
-      if (hi === 3 || lo === 3) return { freqs: [0.08, 0.86, 0.06], evs: [0.0, 46.2, 34.0], tip: "Top pair (Jacks) beats all of your opponent's bluffs and worse pairs, but isn't strong enough to shove. Calling is clearly best." };
-      if (isPair && hi <= 2) return { freqs: [0.04, 0.82, 0.14], evs: [0.0, 62.5, 58.1], tip: "Your overpair crushes bluffs and Jacks. Calling catches bluffs without running into straights or sets." };
-      if (hi === 5 || lo === 5 || hi === 6 || lo === 6) return { freqs: [0.34, 0.64, 0.02], evs: [0.0, 12.8, -18.0], tip: "A pair of Nines or Eights is a classic bluff-catcher: it loses to value bets but beats missed diamond draws, making a call profitable." };
-      if (suited && hi === 0 && lo <= 4) return { freqs: [0.66, 0.06, 0.28], evs: [0.0, -14.0, 2.4], tip: "You missed the board, so calling loses money. Usually fold — or occasionally turn your high cards into a bold all-in bluff." };
-      return { freqs: [0.92, 0.06, 0.02], evs: [0.0, -28.0, -45.0], tip: "No pair on the river against a big bet means you can't win at showdown. Folding saves $105." };
+    bucket(h) {
+      if (h.key === "straight" || h.key === "flush" || h.key === "boat-plus") return "nuts";
+      if (h.key === "set") return "set";
+      if (h.key === "two-pair") return h.h1 === 9 ? "two-pair-top" : "two-pair"; // includes a Jack
+      if (h.key === "overpair") return "overpair";
+      if (h.key === "top-pair") return h.kicker >= 10 ? "tp-good" : "tp-weak";
+      if (h.key === "underpair-high") return "second-pair";
+      if (h.key === "middle-pair" || h.key === "bottom-pair") return h.pairRank >= 6 ? "second-pair" : "weak-pair";
+      if (h.key === "small-pair") return "weak-pair";
+      // No pair: a Queen or Ten blocks the straights (QT, T7); two diamonds is a missed flush draw.
+      if ([h.h1, h.h2].some((r) => r === 10 || r === 8) || h.suitedIn === 1) return "bluff-candidate";
+      return "air";
+    },
+    table: {
+      nuts: { freqs: [0.00, 0.12, 0.88], evs: [0.0, 196.1, 196.4], tip: "{hand} — the best hand possible here. Shove: two pairs, sets and stubborn top pairs will call." },
+      set: { freqs: [0.00, 0.30, 0.70], evs: [0.0, 162.3, 162.5], tip: "{hand} is near the top of your range. Shove all-in — strong pairs and two pairs will pay." },
+      "two-pair-top": { freqs: [0.00, 0.45, 0.55], evs: [0.0, 128.1, 128.2], tip: "{hand} beats most of their value bets. Raising all-in and calling are close; shoving earns slightly more." },
+      "two-pair": { freqs: [0.00, 0.80, 0.20], evs: [0.0, 104.0, 103.5], tip: "{hand} is far too strong to fold, but raising runs into straights and sets. Call." },
+      overpair: { freqs: [0.04, 0.86, 0.10], evs: [0.0, 62.5, 60.0], tip: "{hand} beat every bluff and every Jack. Call — a raise only gets called by straights and sets." },
+      "tp-good": { freqs: [0.04, 0.90, 0.06], evs: [0.0, 46.2, 40.0], tip: "{hand} beats all their bluffs and worse pairs, but isn't strong enough to shove. Call." },
+      "tp-weak": { freqs: [0.15, 0.83, 0.02], evs: [0.0, 28.0, 10.0], tip: "{hand} is a bluff-catcher here, and folding gives up too often. Call." },
+      "second-pair": { freqs: [0.34, 0.64, 0.02], evs: [0.0, 0.3, -18.0], tip: "{hand} only beats bluffs like missed diamond draws. Calling is barely better than folding." },
+      "weak-pair": { freqs: [0.70, 0.30, 0.00], evs: [0.0, -0.3, -42.0], tip: "{hand} rarely beats anything that bets this big. Fold most of the time." },
+      "bluff-candidate": { freqs: [0.66, 0.04, 0.30], evs: [0.0, -30.0, -0.2], tip: "No pair, but your cards block their straights (or you missed diamonds). Fold, or now and then shove as a bluff." },
+      air: { freqs: [0.96, 0.02, 0.02], evs: [0.0, -30.0, -45.0], tip: "No pair against a big river bet can't win at showdown. Fold and save $105." },
     },
   },
   {
@@ -132,19 +172,157 @@ const SPOTS = [
     prompt: "The flop has two Tens and your opponent checks. Neither player hits trips often, so small bets shine.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Free turn card", "$18 small bet", "$41 big bet"],
-    strategy(r1, r2, suited) {
-      const hi = Math.min(r1, r2);
-      const lo = Math.max(r1, r2);
-      const isPair = r1 === r2;
-      if (hi === 4 || lo === 4) return { freqs: [0.22, 0.60, 0.18], evs: [44.0, 45.2, 44.8], tip: "You have three Tens (trips)! A small bet keeps opponent's Ace-high and Sixes in the pot so you can build value." };
-      if (isPair && hi <= 3) return { freqs: [0.16, 0.72, 0.12], evs: [36.2, 37.5, 36.8], tip: "An overpair on a paired board is very strong. Bet small to get called by Sixes, pocket pairs, and high cards." };
-      if (hi === 0) return { freqs: [0.20, 0.72, 0.08], evs: [26.4, 27.6, 26.2], tip: "Ace-high is often the best hand on a paired board. A small 33% bet denies your opponent free cards to pair up." };
-      if (hi === 8 || lo === 8) return { freqs: [0.40, 0.54, 0.06], evs: [29.8, 30.2, 28.9], tip: "A pair of Sixes is solid here. Betting small protects against overcards while checking occasionally keeps your range balanced." };
-      if (suited) return { freqs: [0.24, 0.66, 0.10], evs: [21.5, 22.4, 21.6], tip: "Because paired boards miss most hands, a cheap 33% bet with suited cards wins the pot immediately a huge share of the time." };
-      return { freqs: [0.38, 0.56, 0.06], evs: [18.0, 18.6, 17.2], tip: "Even with unpaired cards, betting small puts tough pressure on an opponent who rarely holds a Ten." };
+    bucket(h) {
+      if (h.key === "boat-plus" || h.key === "straight" || h.key === "flush") return "boat";
+      if (h.key === "trips") return h.kicker >= 9 ? "trips-good" : "trips-weak";
+      if (h.key === "overpair") return "overpair";
+      if (h.key === "underpair-high") return "pp-mid";
+      if (h.key === "top-pair" || h.key === "middle-pair" || h.key === "bottom-pair") return "six";
+      if (h.key === "small-pair") return "weak-pair";
+      if (h.draw) return "draw";
+      if (h.key === "ace-high") return "ace-high";
+      return "air";
+    },
+    table: {
+      boat: { freqs: [0.45, 0.40, 0.15], evs: [46.0, 45.9, 45.4], tip: "{hand} — you have almost everything beat. Check to let them catch up; a small bet works too." },
+      "trips-good": { freqs: [0.22, 0.60, 0.18], evs: [44.9, 45.2, 45.1], tip: "{hand}. A small bet keeps Ace-high and Sixes in the pot so you can build it later." },
+      "trips-weak": { freqs: [0.30, 0.55, 0.15], evs: [40.1, 40.2, 39.9], tip: "{hand}. The kicker is weak, but you're still far ahead — bet small." },
+      overpair: { freqs: [0.16, 0.72, 0.12], evs: [37.0, 37.5, 37.2], tip: "{hand} on a paired board is very strong. Bet small to get called by Sixes and pocket pairs." },
+      "pp-mid": { freqs: [0.45, 0.52, 0.03], evs: [27.0, 27.1, 25.5], tip: "{hand} beat Sixes and high cards. Mix small bets with checks to keep the pot manageable." },
+      six: { freqs: [0.40, 0.54, 0.06], evs: [29.7, 29.8, 28.9], tip: "{hand} is solid here. A small bet protects it against overcards." },
+      "weak-pair": { freqs: [0.55, 0.42, 0.03], evs: [20.1, 20.0, 18.5], tip: "{hand} sit under the Six. Mostly check to reach showdown cheaply." },
+      draw: { freqs: [0.30, 0.62, 0.08], evs: [22.3, 22.4, 21.8], tip: "{draw}. A cheap bet wins the pot often, and you can still hit." },
+      "ace-high": { freqs: [0.20, 0.72, 0.08], evs: [24.0, 24.4, 23.6], tip: "Ace-high is often the best hand on a paired board. A small bet denies a free card." },
+      air: { freqs: [0.38, 0.56, 0.06], evs: [18.5, 18.6, 17.6], tip: "Paired boards miss most hands, so a cheap bet pressures an opponent who rarely holds a Ten." },
     },
   },
 ];
+
+/* ---------- Hand Classifier (real 7-card evaluator, not rank guesses) ---------- */
+const MADE_NAME = { 4: "Straight", 5: "Flush", 6: "Full House", 7: "Four of a Kind", 8: "Straight Flush" };
+const MONSTER = new Set(["boat-plus", "flush", "straight", "set", "two-pair", "trips"]);
+const rName = (r) => RANK_NAME[RANKS[12 - r]];
+const rPlural = (r) => RANK_PLURAL[RANKS[12 - r]];
+
+function straightOutRanks(bits) {
+  let n = 0;
+  for (let r = 0; r < 13; r++) {
+    if (!(bits & (1 << r)) && highestStraight(bits | (1 << r)) >= 0) n++;
+  }
+  return n;
+}
+
+/** What two hole cards (card ints) make on a board: made-hand bucket, kicker, and draws. */
+function classifyHand(hole, board) {
+  const v = eval7(hole.concat(board));
+  const cat = v >> 20;
+  const [h1, h2] = hole.map((c) => c >> 2).sort((a, b) => b - a);
+  const bCnt = new Array(13).fill(0);
+  let bBits = 0;
+  for (const c of board) { bCnt[c >> 2]++; bBits |= 1 << (c >> 2); }
+  const bRanks = [];
+  for (let r = 12; r >= 0; r--) if (bCnt[r]) bRanks.push(r);
+  const suitedIn = (hole[0] & 3) === (hole[1] & 3) ? hole[0] & 3 : -1;
+
+  // Draws only matter before the river, and must use at least one hole card.
+  let draw = null, bdfd = false;
+  if (board.length < 5 && cat < 4) {
+    for (let s = 0; s < 4; s++) {
+      const inHole = hole.filter((c) => (c & 3) === s).length;
+      const onBoard = board.filter((c) => (c & 3) === s).length;
+      if (inHole && inHole + onBoard === 4) draw = "flush-draw";
+      if (inHole && inHole + onBoard === 3 && board.length === 3) bdfd = true;
+    }
+    if (!draw) {
+      const outs = straightOutRanks(bBits | (1 << h1) | (1 << h2)) - straightOutRanks(bBits);
+      if (outs >= 2) draw = "oesd";
+      else if (outs === 1) draw = "gutshot";
+    }
+  }
+  const base = { cat, draw, bdfd, h1, h2, suitedIn };
+
+  if (cat >= 4 && v > eval7(board)) {
+    return { ...base, key: cat >= 6 ? "boat-plus" : cat === 5 ? "flush" : "straight", name: MADE_NAME[cat] };
+  }
+  if (h1 === h2) {
+    if (bCnt[h1]) return { ...base, key: "set", name: `Set of ${rPlural(h1)}` };
+    if (h1 > bRanks[0]) return { ...base, key: "overpair", name: `Overpair (${rPlural(h1)})` };
+    if (h1 > bRanks[1]) return { ...base, key: "underpair-high", name: `Pocket ${rPlural(h1)}` };
+    return { ...base, key: "small-pair", name: `Pocket ${rPlural(h1)}` };
+  }
+  const m1 = bCnt[h1] > 0, m2 = bCnt[h2] > 0;
+  if (cat === 3) {
+    const tr = bCnt[h1] >= 2 ? h1 : h2;
+    const kicker = tr === h1 ? h2 : h1;
+    return { ...base, key: "trips", pairRank: tr, kicker, name: `Trip ${rPlural(tr)}, ${rName(kicker)} kicker` };
+  }
+  if (m1 && m2) return { ...base, key: "two-pair", name: `Two Pair (${rPlural(h1)} & ${rPlural(h2)})` };
+  if (m1 || m2) {
+    const pr = m1 ? h1 : h2;
+    const kicker = m1 ? h2 : h1;
+    const idx = bRanks.indexOf(pr);
+    if (idx === 0) return { ...base, key: "top-pair", pairRank: pr, kicker, name: `Top Pair (${rPlural(pr)}), ${rName(kicker)} kicker` };
+    if (idx === bRanks.length - 1) return { ...base, key: "bottom-pair", pairRank: pr, kicker, name: `${idx === 1 ? "Pair" : "Bottom Pair"} (${rPlural(pr)})` };
+    return { ...base, key: "middle-pair", pairRank: pr, kicker, name: `${idx === 1 ? "Second Pair" : "Pair"} (${rPlural(pr)})` };
+  }
+  return { ...base, key: h1 === 12 ? "ace-high" : "air", name: `${rName(h1)}-High` };
+}
+
+const DRAW_NAME = { "flush-draw": "Flush Draw", oesd: "Straight Draw", gutshot: "Gutshot" };
+const DRAW_SENTENCE = {
+  "flush-draw": "You have a flush draw",
+  oesd: "You have an open-ended straight draw",
+  gutshot: "You have a gutshot straight draw",
+};
+
+function describeHand(h) {
+  return h.draw ? `${h.name} + ${DRAW_NAME[h.draw]}` : h.name;
+}
+
+/** Strategy for concrete hole cards (card ints) in a spot. */
+function spotStrategy(spot, hole) {
+  const hand = classifyHand(hole, spot.board.map(parseCard));
+  const bucket = spot.bucket(hand);
+  const row = spot.table[bucket];
+  const tip = row.tip
+    .replace("{hand}", describeHand(hand))
+    .replace("{draw}", DRAW_SENTENCE[hand.draw] || "You have a draw");
+  return { hand, bucket, freqs: row.freqs, evs: row.evs, tip };
+}
+
+/** Average strategy over every live combo of a chart square (e.g. "AKs"), for the Hand Chart. */
+const classCache = new Map();
+function classStrategy(spot, hiIdx, loIdx, suited) {
+  const key = `${spot.id}|${hiIdx}|${loIdx}|${suited}`;
+  if (classCache.has(key)) return classCache.get(key);
+  const dead = new Set(spot.board.map(parseCard));
+  const rHi = 12 - hiIdx, rLo = 12 - loIdx; // chart index -> evaluator rank
+  const n = spot.actions.length;
+  const freqs = new Array(n).fill(0), evs = new Array(n).fill(0);
+  const tips = new Map();
+  let count = 0;
+  for (let s1 = 0; s1 < 4; s1++) {
+    for (let s2 = 0; s2 < 4; s2++) {
+      if (rHi === rLo ? s2 <= s1 : suited ? s1 !== s2 : s1 === s2) continue;
+      const c1 = rHi * 4 + s1, c2 = rLo * 4 + s2;
+      if (dead.has(c1) || dead.has(c2)) continue;
+      const st = spotStrategy(spot, [c1, c2]);
+      for (let i = 0; i < n; i++) { freqs[i] += st.freqs[i]; evs[i] += st.evs[i]; }
+      tips.set(st.tip, (tips.get(st.tip) || 0) + 1);
+      count++;
+    }
+  }
+  let out;
+  if (!count) {
+    out = { freqs: new Array(n).fill(0), evs: new Array(n).fill(0), combos: 0, tip: "Every combo of this hand is blocked by the board." };
+  } else {
+    const [tip] = [...tips.entries()].sort((a, b) => b[1] - a[1])[0];
+    const note = tips.size > 1 ? " Exact play depends on suits, so the bars blend every combo." : "";
+    out = { freqs: freqs.map((f) => f / count), evs: evs.map((e) => e / count), combos: count, tip: tip + note };
+  }
+  classCache.set(key, out);
+  return out;
+}
 
 /* ---------- Authentic Ivory Playing Card Renderer ---------- */
 function cardHTML(code, variant = "") {
@@ -154,7 +332,7 @@ function cardHTML(code, variant = "") {
   const svg = SUIT_SVG[s] || "";
   const showBottomRight = variant.includes("hero-card");
   return `
-    <div class="playing-card ${s} ${variant}" aria-label="${RANK_NAME[r] || r} of ${s}">
+    <div class="playing-card ${s} ${variant}" role="img" aria-label="${RANK_NAME[r] || r} of ${SUIT_NAME[s] || s}">
       <span class="card-corner">
         <span class="card-rank">${dispRank}</span>
         <span class="card-pip-sm">${svg}</span>
@@ -164,69 +342,17 @@ function cardHTML(code, variant = "") {
     </div>`;
 }
 
-/* ---------- Decision Grader (Mirrors Rust pokerktrainer-core::grader) ---------- */
+/* ---------- Decision Grader (mirrors Rust pokerktrainer-core::grader) ----------
+   Only "perfect" is the best play. "good" is a near-miss and is labelled "Close" so it never
+   reads as correct when a better action exists. */
 function gradeDecision(evChosen, evBest, freqChosen, pot) {
   const evLoss = Math.max(0, evBest - evChosen);
   const pct = (evLoss / Math.max(1, pot)) * 100;
   if (pct <= 0.25 && freqChosen >= 0.05) return { code: "perfect", label: "Best Play", evLoss, pct };
-  if (pct <= 1.25) return { code: "good", label: "Good Play", evLoss, pct };
+  if (pct <= 1.25) return { code: "good", label: "Close", evLoss, pct };
   if (pct <= 3.5) return { code: "inaccuracy", label: "Small Mistake", evLoss, pct };
   if (pct <= 8.0) return { code: "mistake", label: "Mistake", evLoss, pct };
   return { code: "blunder", label: "Big Mistake", evLoss, pct };
-}
-
-/* ---------- Plain-English Made-Hand Detector ---------- */
-function describeMadeHand(c1Str, c2Str, boardStrs) {
-  const hole = [parseCard(c1Str), parseCard(c2Str)];
-  const board = boardStrs.map(parseCard);
-  const all = [...hole, ...board];
-  const score = eval7(all);
-  const cat = score >> 20;
-
-  const hRanks = hole.map((c) => c >> 2).sort((a, b) => b - a);
-  const bRanks = board.map((c) => c >> 2).sort((a, b) => b - a);
-  const hSuits = hole.map((c) => c & 3);
-
-  let hasFlushDraw = false;
-  if (board.length < 5 && cat < 5) {
-    const suitCounts = [0, 0, 0, 0];
-    all.forEach((c) => { suitCounts[c & 3]++; });
-    if (suitCounts.some((n) => n === 4) && (suitCounts[hSuits[0]] === 4 || suitCounts[hSuits[1]] === 4)) {
-      hasFlushDraw = true;
-    }
-  }
-
-  let primary = "High Card";
-  if (cat === 8) primary = "Straight Flush";
-  else if (cat === 7) primary = "Four of a Kind";
-  else if (cat === 6) primary = "Full House";
-  else if (cat === 5) primary = "Flush";
-  else if (cat === 4) primary = "Straight";
-  else if (cat === 3) {
-    primary = hRanks[0] === hRanks[1] ? `Set of ${RANK_PLURAL[RANKS[12 - hRanks[0]]]}` : "Three of a Kind";
-  } else if (cat === 2) {
-    primary = "Two Pair";
-  } else if (cat === 1) {
-    const pairRank = (score >> 16) & 0xf;
-    const pairWord = RANK_PLURAL[RANKS[12 - pairRank]];
-    const boardPairCounts = {};
-    bRanks.forEach((r) => { boardPairCounts[r] = (boardPairCounts[r] || 0) + 1; });
-    if (boardPairCounts[pairRank] >= 2 && !hRanks.includes(pairRank)) {
-      primary = `${RANK_NAME[RANKS[12 - hRanks[0]]]}-High`;
-    } else if (hRanks[0] === hRanks[1]) {
-      primary = pairRank > bRanks[0] ? `Overpair (${pairWord})` : `Pocket ${pairWord}`;
-    } else if (pairRank === bRanks[0]) {
-      primary = `Top Pair (${pairWord})`;
-    } else if (bRanks.length >= 2 && pairRank === bRanks[1]) {
-      primary = `Second Pair (${pairWord})`;
-    } else {
-      primary = `Pair of ${pairWord}`;
-    }
-  } else {
-    primary = `${RANK_NAME[RANKS[12 - hRanks[0]]]}-High`;
-  }
-
-  return hasFlushDraw ? `${primary} + Flush Draw` : primary;
 }
 
 /* ---------- Client-Side 7-Card Evaluator & Monte Carlo Equity Engine ---------- */
@@ -454,31 +580,30 @@ let currentSpot = SPOTS[0];
 let currentHand = null;
 let answered = false;
 let chosenIndex = -1;
-const stats = { hands: 0, correct: 0, totalEvLoss: 0, streak: 0, history: [] };
+const stats = { hands: 0, best: 0, totalEvLoss: 0, streak: 0, history: [] };
 
 function dealHand() {
   answered = false;
   chosenIndex = -1;
-  const boardSet = new Set(currentSpot.board);
-  let c1, c2;
-  while (true) {
-    const r1 = (Math.random() * 13) | 0;
-    const s1 = SUITS[(Math.random() * 4) | 0];
-    const r2 = (Math.random() * 13) | 0;
-    const s2 = SUITS[(Math.random() * 4) | 0];
-    c1 = RANKS[r1] + s1;
-    c2 = RANKS[r2] + s2;
-    if (c1 !== c2 && !boardSet.has(c1) && !boardSet.has(c2)) {
-      const suited = s1 === s2;
-      const hi = Math.min(r1, r2), lo = Math.max(r1, r2);
-      const label = hi === lo ? `${RANKS[hi]}${RANKS[lo]}` : `${RANKS[hi]}${RANKS[lo]}${suited ? "s" : "o"}`;
-      const strat = currentSpot.strategy(hi, lo, suited);
-      const madeHand = describeMadeHand(c1, c2, currentSpot.board);
-      currentHand = { c1, c2, hi, lo, suited, label, madeHand, strat };
-      break;
-    }
-  }
+  const dead = new Set(currentSpot.board.map(parseCard));
+  const deck = [];
+  for (let c = 0; c < 52; c++) if (!dead.has(c)) deck.push(c);
+  const i = (Math.random() * deck.length) | 0;
+  let j = (Math.random() * (deck.length - 1)) | 0;
+  if (j >= i) j++;
+  const hole = [deck[i], deck[j]].sort((a, b) => b - a);
+  const code = (c) => RANKS[12 - (c >> 2)] + SUITS[c & 3];
+  const [r1, r2] = hole.map((c) => RANKS[12 - (c >> 2)]);
+  const suited = (hole[0] & 3) === (hole[1] & 3);
+  const label = r1 === r2 ? r1 + r2 : `${r1}${r2}${suited ? "s" : "o"}`;
+  const strat = spotStrategy(currentSpot, hole);
+  currentHand = { c1: code(hole[0]), c2: code(hole[1]), label, madeHand: describeHand(strat.hand), strat };
   renderTrain();
+}
+
+/** Index of the highest-EV action (the one graded "Best Play"). */
+function bestIndex(evs) {
+  return evs.indexOf(Math.max(...evs));
 }
 
 function renderTrain() {
@@ -494,21 +619,28 @@ function renderTrain() {
   document.getElementById("tr-hand-code").textContent = currentHand.label;
   document.getElementById("tr-stack").textContent = `Stack $${currentSpot.stack}`;
 
+  const bestIdx = bestIndex(currentHand.strat.evs);
   const bar = document.getElementById("tr-actions");
   bar.innerHTML = "";
   currentSpot.actions.forEach((act, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "act-btn" + (answered && idx === chosenIndex ? " chosen" : "");
+    const isBest = answered && idx === bestIdx;
+    btn.className = "act-btn" + (answered && idx === chosenIndex ? " chosen" : "") + (isBest ? " best" : "");
     btn.style.setProperty("--act-color", ACTION_COLORS[act] || "var(--accent)");
     btn.disabled = answered;
     const hint = currentSpot.actionHints?.[idx] || "";
+    const marker = isBest
+      ? `<span class="act-tag best">Best</span>`
+      : answered && idx === chosenIndex
+        ? `<span class="act-tag">You</span>`
+        : `<span class="kbd">${idx + 1}</span>`;
     btn.innerHTML = `
       <span class="act-left">
-        <span class="act-name">${act}</span>
+        <span class="act-name"><span class="act-swatch" aria-hidden="true"></span>${act}</span>
         <span class="act-sub">${hint}</span>
       </span>
-      <span class="kbd">${idx + 1}</span>`;
+      ${marker}`;
     btn.addEventListener("click", () => chooseAction(idx));
     bar.appendChild(btn);
   });
@@ -523,38 +655,37 @@ function chooseAction(idx) {
   answered = true;
   chosenIndex = idx;
   const { freqs, evs, tip } = currentHand.strat;
-  const bestEv = Math.max(...evs);
-  const res = gradeDecision(evs[idx], bestEv, freqs[idx], currentSpot.pot);
+  const bestIdx = bestIndex(evs);
+  const res = gradeDecision(evs[idx], evs[bestIdx], freqs[idx], currentSpot.pot);
+  const isBest = res.code === "perfect";
 
   stats.hands += 1;
   stats.totalEvLoss += res.evLoss;
-  if (res.code === "perfect" || res.code === "good") {
-    stats.correct += 1;
+  if (isBest) {
+    stats.best += 1;
     stats.streak += 1;
   } else {
     stats.streak = 0;
   }
-  stats.history.unshift({
-    hand: currentHand.label,
-    action: currentSpot.actions[idx],
-    grade: res,
-  });
+  stats.history.unshift({ hand: currentHand.label, action: currentSpot.actions[idx], grade: res });
 
-  const fb = document.getElementById("tr-feedback");
-  fb.classList.remove("hidden");
-  document.getElementById("tr-grade").className = `grade-badge grade-${res.code}`;
-  document.getElementById("tr-grade").textContent = res.label;
-  document.getElementById("tr-ev-note").textContent =
-    res.evLoss < 0.05 ? "Optimal EV" : `−$${res.evLoss.toFixed(2)} EV (${res.pct.toFixed(1)}% pot)`;
+  const bestAct = currentSpot.actions[bestIdx];
+  const grade = document.getElementById("tr-grade");
+  grade.className = `grade-badge grade-${res.code}`;
+  grade.textContent = res.label;
+  document.getElementById("tr-ev-note").textContent = isBest
+    ? idx === bestIdx ? "Highest EV" : `Solver mixes this with ${bestAct}`
+    : `−$${res.evLoss.toFixed(2)} EV vs ${bestAct}`;
   document.getElementById("tr-why").textContent = tip;
 
   document.getElementById("tr-fb-bars").innerHTML = currentSpot.actions
     .map((act, i) => {
       const pct = Math.round(freqs[i] * 100);
       const col = ACTION_COLORS[act] || "var(--accent)";
+      const tags = (i === bestIdx ? `<span class="act-tag best">Best</span>` : "") + (i === idx ? `<span class="act-tag">You</span>` : "");
       return `
-        <div class="freq-row">
-          <span class="freq-action">${act}${i === idx ? " (you)" : ""}</span>
+        <div class="freq-row${i === bestIdx ? " is-best" : ""}">
+          <span class="freq-action">${act}${tags}</span>
           <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${col}"></div></div>
           <span class="freq-pct">${pct}%</span>
           <span class="freq-ev">EV ${evs[i].toFixed(1)}</span>
@@ -564,11 +695,15 @@ function chooseAction(idx) {
 
   renderTrain();
   renderStats();
+  const fb = document.getElementById("tr-feedback");
+  fb.classList.remove("hidden");
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  fb.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
 }
 
 function renderStats() {
   document.getElementById("st-hands").textContent = stats.hands;
-  document.getElementById("st-acc").textContent = stats.hands ? `${Math.round((stats.correct / stats.hands) * 100)}%` : "—";
+  document.getElementById("st-acc").textContent = stats.hands ? `${Math.round((stats.best / stats.hands) * 100)}%` : "—";
   document.getElementById("st-streak").textContent = stats.streak;
 
   const list = document.getElementById("st-history");
@@ -581,7 +716,7 @@ function renderStats() {
     .map(
       (h) => `
       <span class="hist-pill">
-        <span class="hist-dot ${h.grade.code}" aria-hidden="true"></span>
+        <span class="hist-dot ${h.grade.code}" title="${h.grade.label}"></span>
         <strong>${h.hand}</strong>
         <span>${h.action}</span>
       </span>`
@@ -598,7 +733,7 @@ function renderMatrix() {
       const suited = c > r;
       const hi = Math.min(r, c), lo = Math.max(r, c);
       const label = r === c ? `${RANKS[r]}${RANKS[c]}` : `${RANKS[hi]}${RANKS[lo]}${suited ? "s" : "o"}`;
-      const strat = currentSpot.strategy(hi, lo, suited);
+      const strat = classStrategy(currentSpot, hi, lo, suited);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "matrix-cell";
@@ -618,22 +753,21 @@ function renderMatrix() {
   document.getElementById("ex-legend").innerHTML = currentSpot.actions
     .map((a) => `<span class="legend-item"><span class="swatch" style="background:${ACTION_COLORS[a] || "var(--accent)"}"></span>${a}</span>`)
     .join("");
-  inspectCell("AA", currentSpot.strategy(0, 0, false));
+  inspectCell("AA", classStrategy(currentSpot, 0, 0, false));
 }
 
 function inspectCell(label, strat) {
   const { freqs, evs, tip } = strat;
-  const bestIdx = freqs.indexOf(Math.max(...freqs));
+  const bestIdx = bestIndex(evs);
   const bestAct = currentSpot.actions[bestIdx];
-  const bestPct = Math.round(freqs[bestIdx] * 100);
-  document.getElementById("ex-hand-title").textContent = `${label} — ${bestAct} (${bestPct}%)`;
+  document.getElementById("ex-hand-title").textContent = `${label} — ${bestAct}`;
   document.getElementById("ex-hand-summary").textContent = tip;
   document.getElementById("ex-hand-bars").innerHTML = currentSpot.actions
     .map((act, i) => {
       const pct = Math.round(freqs[i] * 100);
       return `
-        <div class="freq-row">
-          <span class="freq-action">${act}</span>
+        <div class="freq-row${i === bestIdx ? " is-best" : ""}">
+          <span class="freq-action">${act}${i === bestIdx ? `<span class="act-tag best">Best</span>` : ""}</span>
           <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${ACTION_COLORS[act] || "var(--accent)"}"></div></div>
           <span class="freq-pct">${pct}%</span>
           <span class="freq-ev">EV ${evs[i].toFixed(1)}</span>
