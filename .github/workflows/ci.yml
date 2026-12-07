@@ -21,8 +21,67 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which areas a pull request touches. The C++ engine suite takes minutes (test_eval alone walks
+  # all 133M 7-card hands), so PRs that only change the web trainer, the Rust gateway or docs
+  # skip it; the quick "Trainer & Rust core" job below covers them. Pushes to main and manual
+  # runs always run everything.
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.diff.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "engine=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "origin/$BASE...HEAD")
+          printf '%s\n' "$files"
+          # Anything outside these paths can affect the engine, its tools or its packaging.
+          if printf '%s\n' "$files" | grep -vE '^(site/|rust/|tests/test_trainer\.mjs$|docs/|README\.md$|CHANGELOG\.md$|\.github/workflows/pages\.yml$)' | grep -q .; then
+            echo "engine=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "engine=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Seconds, not minutes: the web trainer's logic tests and the Rust core's unit tests.
+  trainer:
+    name: Trainer & Rust core
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trainer logic (hand classifier, strategy tables, grader, history)
+        run: |
+          node --version
+          node tests/test_trainer.mjs
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+
+      - name: Rust core tests
+        working-directory: rust
+        run: cargo test --locked
+
   build-and-test:
     name: ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -138,6 +197,8 @@ jobs:
   # Keep the quick cross-build guard in addition to the native behavior tests.
   windows-cross:
     name: Windows (mingw-w64 cross-build)
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
