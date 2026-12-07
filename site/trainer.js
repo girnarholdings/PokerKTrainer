@@ -58,6 +58,7 @@ const SPOTS = [
     prompt: "You raised before the flop and the Big Blind called. They check to you — check back or bet?",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Free turn card", "$18 small bet", "$41 big bet"],
+    chips: [0, 18, 41],
     bucket(h) {
       if (MONSTER.has(h.key)) return "monster";
       if (h.key === "overpair") return "overpair";
@@ -96,6 +97,7 @@ const SPOTS = [
     prompt: "You re-raised before the flop and your opponent called. You act first on an Ace-Queen-Seven flop.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Let opponent act", "$66 small bet", "$150 big bet"],
+    chips: [0, 66, 150],
     bucket(h) {
       if (MONSTER.has(h.key)) return "monster";
       if (h.draw === "flush-draw") return "flush-draw";
@@ -132,6 +134,7 @@ const SPOTS = [
     prompt: "Final card is out. Your opponent bets $105 into a $140 pot — they either have a monster or a bluff.",
     actions: ["Fold", "Call", "All-in"],
     actionHints: ["Give up pot", "Pay $105 to see", "Shove $260"],
+    chips: [0, 105, 260],
     bucket(h) {
       if (h.key === "straight" || h.key === "flush" || h.key === "boat-plus") return "nuts";
       if (h.key === "set") return "set";
@@ -172,6 +175,7 @@ const SPOTS = [
     prompt: "The flop has two Tens and your opponent checks. Neither player hits trips often, so small bets shine.",
     actions: ["Check", "Bet 33%", "Bet 75%"],
     actionHints: ["Free turn card", "$18 small bet", "$41 big bet"],
+    chips: [0, 18, 41],
     bucket(h) {
       if (h.key === "boat-plus" || h.key === "straight" || h.key === "flush") return "boat";
       if (h.key === "trips") return h.kicker >= 9 ? "trips-good" : "trips-weak";
@@ -574,80 +578,247 @@ function runBrowserEquity(heroStr, vilStr, boardStr, samples = 35000) {
   };
 }
 
-/* ---------- UI State & Controllers ---------- */
+/* ---------- UI State ---------- */
 let currentView = "train";
 let currentSpot = SPOTS[0];
 let currentHand = null;
 let answered = false;
 let chosenIndex = -1;
-const stats = { hands: 0, best: 0, totalEvLoss: 0, streak: 0, history: [] };
+let boardShownFor = null; // spot id whose board is on the felt (re-flip only when it changes)
 
-function dealHand() {
-  answered = false;
-  chosenIndex = -1;
-  const dead = new Set(currentSpot.board.map(parseCard));
-  const deck = [];
-  for (let c = 0; c < 52; c++) if (!dead.has(c)) deck.push(c);
-  const i = (Math.random() * deck.length) | 0;
-  let j = (Math.random() * (deck.length - 1)) | 0;
-  if (j >= i) j++;
-  const hole = [deck[i], deck[j]].sort((a, b) => b - a);
-  const code = (c) => RANKS[12 - (c >> 2)] + SUITS[c & 3];
-  const [r1, r2] = hole.map((c) => RANKS[12 - (c >> 2)]);
-  const suited = (hole[0] & 3) === (hole[1] & 3);
-  const label = r1 === r2 ? r1 + r2 : `${r1}${r2}${suited ? "s" : "o"}`;
-  const strat = spotStrategy(currentSpot, hole);
-  currentHand = { c1: code(hole[0]), c2: code(hole[1]), label, madeHand: describeHand(strat.hand), strat };
-  renderTrain();
-}
+const $ = (id) => document.getElementById(id);
+const reduceMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmtLoss = (v) => (v < 0.005 ? "$0" : `−$${v >= 100 ? v.toFixed(0) : v.toFixed(2)}`);
 
 /** Index of the highest-EV action (the one graded "Best Play"). */
 function bestIndex(evs) {
   return evs.indexOf(Math.max(...evs));
 }
 
-function renderTrain() {
-  document.getElementById("tr-spot-title").textContent = currentSpot.name;
-  document.getElementById("tr-prompt").textContent = currentSpot.prompt;
-  document.getElementById("tr-vil-name").textContent = currentSpot.villainPos;
-  document.getElementById("tr-vil-action").textContent = currentSpot.villainAction;
-  document.getElementById("tr-pot").textContent = `$${currentSpot.pot}`;
-  document.getElementById("tr-board").innerHTML = currentSpot.board.map((c) => cardHTML(c)).join("");
-  document.getElementById("tr-hero").innerHTML = cardHTML(currentHand.c1, "hero-card") + cardHTML(currentHand.c2, "hero-card");
-  document.getElementById("tr-dealer").classList.toggle("hidden", !currentSpot.heroIsDealer);
-  document.getElementById("tr-hand-lbl").textContent = currentHand.madeHand;
-  document.getElementById("tr-hand-code").textContent = currentHand.label;
-  document.getElementById("tr-stack").textContent = `Stack $${currentSpot.stack}`;
+/** A hand's family for leak tracking, e.g. "Top pair" or "Draw". */
+const KIND_LABEL = {
+  "boat-plus": "Full house or better", flush: "Flush", straight: "Straight", set: "Set", trips: "Trips",
+  "two-pair": "Two pair", overpair: "Overpair", "top-pair": "Top pair", "underpair-high": "Pocket pair",
+  "small-pair": "Small pocket pair", "middle-pair": "Middle pair", "bottom-pair": "Bottom pair",
+  "ace-high": "Ace-high", air: "No pair",
+};
+function handKind(h) {
+  if (h.draw && (h.key === "air" || h.key === "ace-high")) return "Draw";
+  return KIND_LABEL[h.key] || "Other";
+}
 
-  const bestIdx = bestIndex(currentHand.strat.evs);
-  const bar = document.getElementById("tr-actions");
-  bar.innerHTML = "";
-  currentSpot.actions.forEach((act, idx) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    const isBest = answered && idx === bestIdx;
-    btn.className = "act-btn" + (answered && idx === chosenIndex ? " chosen" : "") + (isBest ? " best" : "");
-    btn.style.setProperty("--act-color", ACTION_COLORS[act] || "var(--accent)");
-    btn.disabled = answered;
-    const hint = currentSpot.actionHints?.[idx] || "";
-    const marker = isBest
-      ? `<span class="act-tag best">Best</span>`
-      : answered && idx === chosenIndex
-        ? `<span class="act-tag">You</span>`
-        : `<span class="kbd">${idx + 1}</span>`;
-    btn.innerHTML = `
-      <span class="act-left">
-        <span class="act-name"><span class="act-swatch" aria-hidden="true"></span>${act}</span>
-        <span class="act-sub">${hint}</span>
-      </span>
-      ${marker}`;
-    btn.addEventListener("click", () => chooseAction(idx));
-    bar.appendChild(btn);
-  });
+/* ---------- Persistent History ---------- */
+const HISTORY_KEY = "pk-history-v1";
+const HISTORY_CAP = 500;
+const SESSION_START = Date.now();
+const GRADE_CODES = new Set(["perfect", "good", "inaccuracy", "mistake", "blunder"]);
+const GRADE_LABEL = { perfect: "Best Play", good: "Close", inaccuracy: "Small Mistake", mistake: "Mistake", blunder: "Big Mistake" };
+const ui = { scope: "session", filter: "all", clearTimer: 0 };
 
-  if (!answered) {
-    document.getElementById("tr-feedback").classList.add("hidden");
+function validEntry(e) {
+  return e && typeof e.t === "number" && SPOTS.some((s) => s.id === e.spot) && GRADE_CODES.has(e.grade)
+    && Array.isArray(e.hole) && e.hole.length === 2 && e.hole.every((c) => parseCard(c) !== null)
+    && Number.isFinite(e.evLoss) && Number.isFinite(e.pct);
+}
+
+function loadHistory() {
+  try {
+    const v = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(v) ? v.filter(validEntry).slice(0, HISTORY_CAP) : [];
+  } catch {
+    return [];
   }
+}
+
+let history = loadHistory();
+
+function saveHistory() {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, HISTORY_CAP))); } catch {}
+}
+
+function scoped(scope = ui.scope) {
+  return scope === "session" ? history.filter((e) => e.t >= SESSION_START) : history;
+}
+
+/** Hands, best-play rate, EV lost, current and longest best-play streak (newest first in). */
+function summarize(list) {
+  let best = 0, loss = 0, run = 0, maxRun = 0, current = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const e = list[i];
+    loss += e.evLoss;
+    if (e.grade === "perfect") { best++; run++; maxRun = Math.max(maxRun, run); } else run = 0;
+  }
+  for (const e of list) { if (e.grade !== "perfect") break; current++; }
+  return { n: list.length, best, loss, streak: current, maxStreak: maxRun };
+}
+
+/* ---------- Dealing ---------- */
+function randomHole(dead) {
+  let a, b;
+  do { a = (Math.random() * 52) | 0; } while (dead.has(a));
+  do { b = (Math.random() * 52) | 0; } while (dead.has(b) || b === a);
+  return [a, b];
+}
+
+/**
+ * Deal a hand in the current spot.
+ * opts.hole: exact hole cards (card ints) to replay; opts.kind: deal until the hand is of that family.
+ */
+function dealHand(opts = {}) {
+  answered = false;
+  chosenIndex = -1;
+  const dead = new Set(currentSpot.board.map(parseCard));
+  let hole = opts.hole && opts.hole.every((c) => !dead.has(c)) ? opts.hole : null;
+  if (!hole) {
+    for (let tries = 0; tries < 4000; tries++) {
+      hole = randomHole(dead);
+      if (!opts.kind || handKind(spotStrategy(currentSpot, hole).hand) === opts.kind) break;
+    }
+  }
+  hole = hole.slice().sort((a, b) => b - a);
+  const code = (c) => RANKS[12 - (c >> 2)] + SUITS[c & 3];
+  const [r1, r2] = hole.map((c) => RANKS[12 - (c >> 2)]);
+  const suited = (hole[0] & 3) === (hole[1] & 3);
+  const label = r1 === r2 ? r1 + r2 : `${r1}${r2}${suited ? "s" : "o"}`;
+  const strat = spotStrategy(currentSpot, hole);
+  currentHand = { hole, c1: code(hole[0]), c2: code(hole[1]), label, madeHand: describeHand(strat.hand), kind: handKind(strat.hand), strat };
+  renderTrain(true);
+}
+
+function renderTrain(deal = false) {
+  $("tr-spot-title").textContent = currentSpot.name;
+  $("tr-prompt").textContent = currentSpot.prompt;
+  $("tr-vil-name").textContent = currentSpot.villainPos;
+  $("tr-vil-action").textContent = currentSpot.villainAction;
+  $("tr-pot").textContent = `$${currentSpot.pot}`;
+  $("tr-dealer").classList.toggle("hidden", !currentSpot.heroIsDealer);
+  $("tr-hand-lbl").textContent = currentHand.madeHand;
+  $("tr-hand-code").textContent = currentHand.label;
+  $("tr-stack").textContent = `Stack $${currentSpot.stack}`;
+
+  const newBoard = boardShownFor !== currentSpot.id;
+  if (newBoard) {
+    $("tr-board").innerHTML = currentSpot.board.map((c) => cardHTML(c)).join("");
+    boardShownFor = currentSpot.id;
+  }
+  const hero = $("tr-hero");
+  hero.classList.remove("mucked");
+  hero.innerHTML = cardHTML(currentHand.c1, "hero-card") + cardHTML(currentHand.c2, "hero-card");
+  hero.setAttribute("aria-label", `Your hole cards: ${currentHand.madeHand}`);
+  const callout = $("tr-hero-action");
+  callout.classList.remove("show");
+  callout.textContent = "";
+
+  renderActions();
+  $("tr-idle").classList.remove("hidden");
+  $("tr-feedback").classList.add("hidden");
+  if (deal) animateDeal(newBoard);
+}
+
+/** The one authored moment: new board cards flip up, hole cards slide in from the deck. */
+function animateDeal(newBoard) {
+  const board = newBoard ? [...$("tr-board").children] : [];
+  const hero = [...$("tr-hero").children];
+  if (reduceMotion()) {
+    [...board, ...hero].forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }));
+    return;
+  }
+  board.forEach((el, i) => el.animate(
+    [{ transform: "perspective(700px) rotateY(-88deg)", opacity: 0.4 }, { transform: "perspective(700px) rotateY(0deg)", opacity: 1 }],
+    { duration: 340, delay: i * 60, easing: EASE_OUT, fill: "backwards" },
+  ));
+  const lead = newBoard ? board.length * 60 + 80 : 0;
+  hero.forEach((el, i) => el.animate(
+    [{ translate: "0 -110px", scale: "0.82", opacity: 0 }, { translate: "0 0", scale: "1", opacity: 1 }],
+    { duration: 420, delay: lead + i * 80, easing: EASE_OUT, fill: "backwards" },
+  ));
+}
+
+/* ---------- Actions: buttons that become the answer ---------- */
+function renderActions() {
+  const { freqs, evs } = currentHand.strat;
+  const bestIdx = bestIndex(evs);
+  const bar = $("tr-actions");
+  bar.innerHTML = currentSpot.actions.map((act, i) => {
+    const isBest = answered && i === bestIdx;
+    const isYou = answered && i === chosenIndex;
+    const g = gradeDecision(evs[i], evs[bestIdx], freqs[i], currentSpot.pot);
+    const marker = isBest ? `<span class="act-tag best">Best</span>` : isYou ? `<span class="act-tag">You</span>` : answered ? "" : `<span class="kbd">${i + 1}</span>`;
+    const evText = i === bestIdx ? "Best EV" : `${fmtLoss(evs[bestIdx] - evs[i])} EV`;
+    const cls = (isBest ? " best" : "") + (isYou ? " chosen" : "") + (isYou && !isBest ? ` miss-${g.code}` : "");
+    return `
+      <button type="button" class="act-btn${cls}" data-idx="${i}" ${answered ? "disabled" : ""}
+        style="--act-color:${ACTION_COLORS[act] || "var(--accent)"};--freq:${freqs[i]}">
+        <span class="act-top">
+          <span class="act-name"><span class="act-swatch" aria-hidden="true"></span>${act}</span>
+          ${marker}
+        </span>
+        <span class="act-sub">${currentSpot.actionHints?.[i] || ""}</span>
+        <span class="act-result"><span class="act-result-inner">
+          <span class="act-meter" aria-hidden="true"><span class="act-meter-fill"></span></span>
+          <span class="act-stats">
+            <span class="act-freq">Solver ${Math.round(freqs[i] * 100)}%</span>
+            <span class="ev-chip ev-${g.code}" title="EV $${evs[i].toFixed(1)}">${evText}</span>
+          </span>
+        </span></span>
+      </button>`;
+  }).join("");
+  if (answered) {
+    void bar.offsetWidth; // commit the closed state so the reveal transitions
+    bar.querySelectorAll(".act-btn").forEach((b) => b.classList.add("revealed"));
+  }
+}
+
+const HERO_VERB = { Check: "You check", Fold: "You fold", Call: "You call", "All-in": "You shove" };
+
+/** Show the action on the felt: chips slide into the pot, or the hand is mucked. */
+function playOnFelt(idx) {
+  const act = currentSpot.actions[idx];
+  const amt = currentSpot.chips?.[idx] || 0;
+  const callout = $("tr-hero-action");
+  callout.textContent = `${HERO_VERB[act] || "You bet"}${amt ? ` $${amt}` : ""}`;
+  callout.classList.add("show");
+  if (act === "Fold") { $("tr-hero").classList.add("mucked"); return; }
+  if (!amt) return;
+
+  const potEl = $("tr-pot");
+  const from = currentSpot.pot, to = currentSpot.pot + amt;
+  const countPot = () => {
+    if (reduceMotion()) { potEl.textContent = `$${to}`; return; }
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 360);
+      potEl.textContent = `$${Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)))}`;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    $("tr-pot-chip").animate([{ scale: "1" }, { scale: "1.08" }, { scale: "1" }], { duration: 360, easing: EASE_OUT });
+  };
+  if (reduceMotion()) { countPot(); return; }
+
+  const felt = $("tr-felt");
+  const f = felt.getBoundingClientRect();
+  const h = $("tr-hero").getBoundingClientRect();
+  const p = $("tr-pot-chip").getBoundingClientRect();
+  const stack = document.createElement("span");
+  stack.className = "chip-stack";
+  stack.setAttribute("aria-hidden", "true");
+  stack.innerHTML = "<i></i><i></i><i></i>";
+  stack.style.left = `${h.left - f.left + h.width / 2}px`;
+  stack.style.top = `${h.top - f.top}px`;
+  felt.appendChild(stack);
+  const dx = p.left + p.width / 2 - (h.left + h.width / 2);
+  const dy = p.top + p.height / 2 - h.top;
+  stack.animate(
+    [
+      { transform: "translate(-50%, 0) scale(0.9)", opacity: 0 },
+      { transform: "translate(-50%, -14px) scale(1)", opacity: 1, offset: 0.2 },
+      { transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(0.75)`, opacity: 0.2 },
+    ],
+    { duration: 620, easing: EASE_OUT },
+  ).finished.then(() => { stack.remove(); countPot(); }, () => stack.remove());
 }
 
 function chooseAction(idx) {
@@ -658,70 +829,212 @@ function chooseAction(idx) {
   const bestIdx = bestIndex(evs);
   const res = gradeDecision(evs[idx], evs[bestIdx], freqs[idx], currentSpot.pot);
   const isBest = res.code === "perfect";
-
-  stats.hands += 1;
-  stats.totalEvLoss += res.evLoss;
-  if (isBest) {
-    stats.best += 1;
-    stats.streak += 1;
-  } else {
-    stats.streak = 0;
-  }
-  stats.history.unshift({ hand: currentHand.label, action: currentSpot.actions[idx], grade: res });
-
+  const act = currentSpot.actions[idx];
   const bestAct = currentSpot.actions[bestIdx];
-  const grade = document.getElementById("tr-grade");
+
+  history.unshift({
+    t: Date.now(), spot: currentSpot.id, hole: [currentHand.c1, currentHand.c2], label: currentHand.label,
+    hand: currentHand.madeHand, kind: currentHand.kind, act, best: bestAct, grade: res.code,
+    evLoss: +res.evLoss.toFixed(2), pct: +res.pct.toFixed(2),
+  });
+  if (history.length > HISTORY_CAP) history.length = HISTORY_CAP;
+  saveHistory();
+
+  renderActions();
+  playOnFelt(idx);
+
+  const grade = $("tr-grade");
   grade.className = `grade-badge grade-${res.code}`;
   grade.textContent = res.label;
-  document.getElementById("tr-ev-note").textContent = isBest
-    ? idx === bestIdx ? "Highest EV" : `Solver mixes this with ${bestAct}`
-    : `−$${res.evLoss.toFixed(2)} EV vs ${bestAct}`;
-  document.getElementById("tr-why").textContent = tip;
-
-  document.getElementById("tr-fb-bars").innerHTML = currentSpot.actions
-    .map((act, i) => {
-      const pct = Math.round(freqs[i] * 100);
-      const col = ACTION_COLORS[act] || "var(--accent)";
-      const tags = (i === bestIdx ? `<span class="act-tag best">Best</span>` : "") + (i === idx ? `<span class="act-tag">You</span>` : "");
-      return `
-        <div class="freq-row${i === bestIdx ? " is-best" : ""}">
-          <span class="freq-action">${act}${tags}</span>
-          <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${col}"></div></div>
-          <span class="freq-pct">${pct}%</span>
-          <span class="freq-ev">EV ${evs[i].toFixed(1)}</span>
-        </div>`;
-    })
-    .join("");
-
-  renderTrain();
-  renderStats();
-  const fb = document.getElementById("tr-feedback");
+  $("tr-headline").textContent = isBest
+    ? idx === bestIdx ? `${act} is the best play.` : `${act} works too — the solver mixes it with ${bestAct}.`
+    : res.code === "good" ? `Close. ${bestAct} was slightly better.` : `${bestAct} was the play.`;
+  $("tr-why").textContent = tip;
+  $("tr-ev-note").textContent = isBest
+    ? "No EV lost"
+    : `You gave up $${res.evLoss.toFixed(2)} of EV (${res.pct.toFixed(1)}% of the pot)`;
+  $("tr-idle").classList.add("hidden");
+  const fb = $("tr-feedback");
   fb.classList.remove("hidden");
-  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  fb.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  fb.classList.remove("enter");
+  void fb.offsetWidth;
+  fb.classList.add("enter");
+
+  renderRail(true);
+  fb.scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" });
 }
 
-function renderStats() {
-  document.getElementById("st-hands").textContent = stats.hands;
-  document.getElementById("st-acc").textContent = stats.hands ? `${Math.round((stats.best / stats.hands) * 100)}%` : "—";
-  document.getElementById("st-streak").textContent = stats.streak;
+/* ---------- Progress Rail ---------- */
+function renderRail(fresh = false) {
+  const list = scoped();
+  const s = summarize(list);
+  $("st-hands").textContent = s.n;
+  $("st-best").textContent = s.n ? `${Math.round((s.best / s.n) * 100)}%` : "—";
+  $("st-ev").textContent = s.n ? `$${(s.loss / s.n).toFixed(2)}` : "—";
+  const streakEl = $("st-streak");
+  if (fresh && s.streak > 0 && streakEl.textContent !== String(s.streak) && !reduceMotion()) {
+    streakEl.animate([{ scale: "1.35" }, { scale: "1" }], { duration: 300, easing: EASE_OUT });
+  }
+  streakEl.textContent = s.streak;
+  $("st-streak-best").textContent = s.maxStreak ? ` / best ${s.maxStreak}` : "";
 
-  const list = document.getElementById("st-history");
-  if (!stats.history.length) {
-    list.innerHTML = `<span style="color:var(--subtle)">Play a hand above to track your decisions.</span>`;
+  const ss = summarize(scoped("session"));
+  $("si-hands").textContent = ss.n;
+  $("si-best").textContent = ss.n ? `${Math.round((ss.best / ss.n) * 100)}%` : "—";
+  $("si-streak").textContent = ss.streak;
+
+  renderTrend(list);
+  renderLeaks(list);
+  renderHistoryList(fresh);
+}
+
+function renderTrend(list) {
+  const el = $("st-trend");
+  const recent = list.slice(0, 40).reverse();
+  if (!recent.length) {
+    el.innerHTML = `<p class="rail-empty">Each hand adds a bar: taller means more EV lost.</p>`;
+    el.setAttribute("aria-label", "No hands played yet");
     return;
   }
-  list.innerHTML = stats.history
-    .slice(0, 10)
-    .map(
-      (h) => `
-      <span class="hist-pill">
-        <span class="hist-dot ${h.grade.code}" title="${h.grade.label}"></span>
-        <strong>${h.hand}</strong>
-        <span>${h.action}</span>
-      </span>`
-    )
-    .join("");
+  el.innerHTML = recent.map((e) => {
+    const h = e.grade === "perfect" ? 0 : Math.max(0.1, Math.min(1, e.pct / 8));
+    const name = SPOTS.find((x) => x.id === e.spot)?.name || "";
+    return `<span class="trend-bar g-${e.grade}" style="--h:${h}" title="${esc(e.label)} · ${esc(e.act)} · ${GRADE_LABEL[e.grade]}${e.evLoss > 0 ? ` ${fmtLoss(e.evLoss)}` : ""} · ${esc(name)}"></span>`;
+  }).join("");
+  const best = recent.filter((e) => e.grade === "perfect").length;
+  const avg = recent.reduce((a, e) => a + e.pct, 0) / recent.length;
+  el.setAttribute("aria-label", `Last ${recent.length} hands: ${best} best plays, ${avg.toFixed(1)}% of the pot lost on average`);
+}
+
+function renderLeaks(list) {
+  const el = $("st-leaks");
+  const groups = new Map();
+  for (const e of list) {
+    const key = `${e.spot}|${e.kind}`;
+    const g = groups.get(key) || { spot: e.spot, kind: e.kind, n: 0, best: 0, pct: 0 };
+    g.n++; g.pct += e.pct; if (e.grade === "perfect") g.best++;
+    groups.set(key, g);
+  }
+  const leaks = [...groups.values()].filter((g) => g.n >= 3 && g.best < g.n).sort((a, b) => b.pct / b.n - a.pct / a.n).slice(0, 3);
+  if (!leaks.length) {
+    el.innerHTML = `<p class="rail-empty">${list.length < 3
+      ? "After a few hands, the hand types where you lose the most EV show up here, ready to drill."
+      : "No leaks: every hand type you've played 3+ times is at 100% best plays."}</p>`;
+    return;
+  }
+  el.innerHTML = leaks.map((g) => {
+    const spot = SPOTS.find((x) => x.id === g.spot);
+    return `
+      <div class="leak">
+        <div class="leak-text">
+          <strong>${esc(g.kind)}</strong>
+          <span>${esc(spot?.name || "")} · ${g.best} of ${g.n} best · ${(g.pct / g.n).toFixed(1)}% pot lost</span>
+        </div>
+        <button type="button" class="btn small" data-drill="${esc(g.spot)}|${esc(g.kind)}">Drill</button>
+      </div>`;
+  }).join("");
+}
+
+function renderHistoryList(fresh) {
+  const el = $("st-history");
+  const list = scoped();
+  const rows = [];
+  for (let i = 0; i < history.length && rows.length < 60; i++) {
+    const e = history[i];
+    if (ui.scope === "session" && e.t < SESSION_START) continue;
+    if (ui.filter === "miss" && e.grade === "perfect") continue;
+    const spot = SPOTS.find((x) => x.id === e.spot);
+    rows.push(`
+      <li class="${fresh && i === 0 ? "fresh" : ""}">
+        <button type="button" class="hist-row" data-i="${i}" title="${esc(spot?.name || "")}: replay this hand">
+          <span class="hist-cards">${e.hole.map((c) => cardHTML(c, "micro")).join("")}</span>
+          <span class="hist-line">
+            <strong>${esc(e.hand)}</strong>
+            <span class="hist-grade g-${e.grade}"><i aria-hidden="true"></i>${GRADE_LABEL[e.grade]}</span>
+          </span>
+          <span class="hist-line hist-sub">
+            <span>${esc(e.act)}${e.act !== e.best ? ` <span class="hist-arrow">→ ${esc(e.best)}</span>` : ""}</span>
+            <span class="hist-loss">${e.evLoss > 0 ? fmtLoss(e.evLoss) : ""}</span>
+          </span>
+        </button>
+      </li>`);
+  }
+  el.innerHTML = rows.length
+    ? rows.join("")
+    : `<li class="rail-empty">${list.length ? "No hands match this filter." : "Your decisions land here. Click one to replay that exact hand."}</li>`;
+}
+
+function initRail() {
+  $("tr-actions").addEventListener("click", (e) => {
+    const b = e.target.closest(".act-btn");
+    if (b && !b.disabled) chooseAction(Number(b.dataset.idx));
+  });
+  document.querySelectorAll(".seg-btn").forEach((b) => b.addEventListener("click", () => {
+    ui.scope = b.dataset.scope;
+    document.querySelectorAll(".seg-btn").forEach((x) => {
+      x.classList.toggle("active", x === b);
+      x.setAttribute("aria-checked", String(x === b));
+    });
+    renderRail();
+  }));
+  document.querySelectorAll(".hist-tools [data-filter]").forEach((b) => b.addEventListener("click", () => {
+    ui.filter = b.dataset.filter;
+    document.querySelectorAll(".hist-tools [data-filter]").forEach((x) => x.classList.toggle("active", x === b));
+    renderHistoryList(false);
+  }));
+  const clear = $("st-clear");
+  clear.addEventListener("click", () => {
+    if (!ui.clearTimer) {
+      clear.textContent = "Clear all history?";
+      ui.clearTimer = setTimeout(() => { clear.textContent = "Clear"; ui.clearTimer = 0; }, 3000);
+      return;
+    }
+    clearTimeout(ui.clearTimer);
+    ui.clearTimer = 0;
+    clear.textContent = "Clear";
+    history = [];
+    saveHistory();
+    renderRail();
+  });
+  $("st-history").addEventListener("click", (e) => {
+    const row = e.target.closest(".hist-row");
+    const entry = row && history[Number(row.dataset.i)];
+    if (!entry) return;
+    loadSpot(entry.spot, { hole: entry.hole.map(parseCard) });
+  });
+  $("st-leaks").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-drill]");
+    if (!b) return;
+    const [spot, kind] = b.dataset.drill.split("|");
+    loadSpot(spot, { kind });
+  });
+}
+
+/** Switch to a spot (if needed) and deal: used by replay and drills. */
+function loadSpot(spotId, opts) {
+  const spot = SPOTS.find((s) => s.id === spotId);
+  if (!spot) return;
+  if (spot !== currentSpot) {
+    currentSpot = spot;
+    renderSpotChips();
+    renderMatrix();
+  }
+  setView("train");
+  dealHand(opts);
+  $("tr-felt").scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" });
+}
+
+/* ---------- Strategy rows (Hand Chart inspector) ---------- */
+function resultRowHTML(act, i, freqs, evs, bestIdx) {
+  const g = gradeDecision(evs[i], evs[bestIdx], freqs[i], currentSpot.pot);
+  const evText = i === bestIdx ? "Best EV" : `${fmtLoss(evs[bestIdx] - evs[i])} EV`;
+  return `
+    <div class="res-row${i === bestIdx ? " is-best" : ""}" style="--act-color:${ACTION_COLORS[act] || "var(--accent)"};--freq:${freqs[i]}">
+      <span class="act-name"><span class="act-swatch" aria-hidden="true"></span>${act}</span>
+      <span class="act-meter" aria-hidden="true"><span class="act-meter-fill"></span></span>
+      <span class="res-pct">${Math.round(freqs[i] * 100)}%</span>
+      <span class="ev-chip ev-${g.code}" title="EV $${evs[i].toFixed(1)}">${evText}</span>
+    </div>`;
 }
 
 /* ---------- Starting Hand Chart (13x13 Matrix) ---------- */
@@ -759,21 +1072,9 @@ function renderMatrix() {
 function inspectCell(label, strat) {
   const { freqs, evs, tip } = strat;
   const bestIdx = bestIndex(evs);
-  const bestAct = currentSpot.actions[bestIdx];
-  document.getElementById("ex-hand-title").textContent = `${label} — ${bestAct}`;
-  document.getElementById("ex-hand-summary").textContent = tip;
-  document.getElementById("ex-hand-bars").innerHTML = currentSpot.actions
-    .map((act, i) => {
-      const pct = Math.round(freqs[i] * 100);
-      return `
-        <div class="freq-row${i === bestIdx ? " is-best" : ""}">
-          <span class="freq-action">${act}${i === bestIdx ? `<span class="act-tag best">Best</span>` : ""}</span>
-          <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${ACTION_COLORS[act] || "var(--accent)"}"></div></div>
-          <span class="freq-pct">${pct}%</span>
-          <span class="freq-ev">EV ${evs[i].toFixed(1)}</span>
-        </div>`;
-    })
-    .join("");
+  $("ex-hand-title").textContent = `${label} — ${currentSpot.actions[bestIdx]}`;
+  $("ex-hand-summary").textContent = tip;
+  $("ex-hand-bars").innerHTML = currentSpot.actions.map((act, i) => resultRowHTML(act, i, freqs, evs, bestIdx)).join("");
 }
 
 /* ---------- Scenario Tabs & Navigation ---------- */
@@ -965,11 +1266,12 @@ function toggleTheme() {
 window.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   document.getElementById("btn-theme").addEventListener("click", toggleTheme);
-  document.getElementById("tr-next").addEventListener("click", dealHand);
+  document.getElementById("tr-next").addEventListener("click", () => dealHand());
+  initRail();
 
   renderSpotChips();
   dealHand();
-  renderStats();
+  renderRail();
   renderMatrix();
   initEquity();
   initCommandPalette();

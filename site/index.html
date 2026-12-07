@@ -92,75 +92,115 @@
     <div class="sub-bar">
       <div id="tr-spots" class="spot-tabs" aria-label="Choose a practice scenario"></div>
       <div class="session-inline" aria-label="Session stats">
-        <span>Hands <strong id="st-hands">0</strong></span>
+        <span>Hands <strong id="si-hands">0</strong></span>
         <span class="session-sep" aria-hidden="true"></span>
-        <span title="Share of hands where you picked the highest-EV action">Best <strong id="st-acc">—</strong></span>
+        <span title="Share of hands where you picked the highest-EV action">Best <strong id="si-best">—</strong></span>
         <span class="session-sep" aria-hidden="true"></span>
-        <span>Streak <strong id="st-streak">0</strong></span>
+        <span>Streak <strong id="si-streak">0</strong></span>
       </div>
     </div>
 
-    <div class="table-caption">
-      <h1 id="tr-spot-title"></h1>
-      <p id="tr-prompt"></p>
-    </div>
+    <div class="practice-grid">
+      <div class="practice-main">
+        <div class="table-caption">
+          <h1 id="tr-spot-title"></h1>
+          <p id="tr-prompt"></p>
+        </div>
 
-    <!-- Real Oval Baize Poker Table -->
-    <div class="poker-table-rail">
-      <div class="poker-felt">
-        <div class="seat-villain">
-          <div class="card-backs" aria-hidden="true">
-            <span class="card-back"></span>
-            <span class="card-back"></span>
-          </div>
-          <div class="seat-meta">
-            <span id="tr-vil-name" class="seat-name"></span>
-            <span id="tr-vil-action" class="seat-action-callout"></span>
+        <!-- Oval baize poker table -->
+        <div class="poker-table-rail">
+          <div id="tr-felt" class="poker-felt">
+            <div class="seat-villain">
+              <div class="card-backs" aria-hidden="true">
+                <span class="card-back"></span>
+                <span class="card-back"></span>
+              </div>
+              <div class="seat-meta">
+                <span id="tr-vil-name" class="seat-name"></span>
+                <span id="tr-vil-action" class="seat-action-callout"></span>
+              </div>
+            </div>
+
+            <div class="felt-middle">
+              <div id="tr-pot-chip" class="pot-chip-row">
+                <span class="pot-dot" aria-hidden="true"></span>
+                <span>Pot <strong id="tr-pot"></strong></span>
+              </div>
+              <div id="tr-board" class="board-row" aria-label="Community board cards"></div>
+            </div>
+
+            <div class="seat-hero">
+              <span id="tr-hero-action" class="hero-callout" aria-hidden="true"></span>
+              <div id="tr-hero" class="hero-cards" aria-label="Your two hole cards"></div>
+              <div class="hero-info-line">
+                <span id="tr-dealer" class="dealer-btn" title="Dealer button: you act last">D</span>
+                <span id="tr-hand-lbl" class="hand-readout"></span>
+                <span id="tr-hand-code" class="hand-code"></span>
+                <span id="tr-stack" class="stack-readout"></span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="felt-middle">
-          <div class="pot-chip-row">
-            <span class="pot-dot" aria-hidden="true"></span>
-            <span>Pot <strong id="tr-pot"></strong></span>
-          </div>
-          <div id="tr-board" class="board-row" aria-label="Community board cards"></div>
-        </div>
+        <div id="tr-actions" class="action-bar" role="group" aria-label="Choose your action"></div>
 
-        <div class="seat-hero">
-          <div id="tr-hero" class="hero-cards" aria-label="Your two hole cards"></div>
-          <div class="hero-info-line">
-            <span id="tr-dealer" class="dealer-btn" title="Dealer Button (you act last)">D</span>
-            <span id="tr-hand-lbl" class="hand-readout"></span>
-            <span id="tr-hand-code" class="hand-code"></span>
-            <span id="tr-stack" class="stack-readout"></span>
+        <div class="verdict" aria-live="polite">
+          <div id="tr-idle" class="verdict-idle">
+            <p>What's your move? Pick an action<span class="key-hint">, or press <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span></span>.</p>
+          </div>
+          <div id="tr-feedback" class="verdict-result hidden">
+            <div class="verdict-head">
+              <span id="tr-grade" class="grade-badge"></span>
+              <h2 id="tr-headline" class="verdict-headline"></h2>
+            </div>
+            <p id="tr-why" class="verdict-why"></p>
+            <div class="verdict-foot">
+              <span id="tr-ev-note" class="verdict-ev"></span>
+              <button id="tr-next" class="btn primary" type="button">Next hand <span class="kbd">Space</span></button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Tactile Action Dock -->
-    <div id="tr-actions" class="action-bar" aria-label="Choose your action"></div>
-
-    <!-- Borderless Coaching Feedback Band -->
-    <div id="tr-feedback" class="feedback hidden" aria-live="polite">
-      <div class="fb-left">
-        <div class="fb-verdict-row">
-          <span id="tr-grade" class="grade-badge"></span>
-          <span id="tr-ev-note" class="fb-ev-note"></span>
+      <!-- Progress rail: stats, trend, leaks, persistent history -->
+      <aside class="practice-rail" aria-labelledby="rail-title">
+        <div class="rail-head">
+          <h2 id="rail-title">Your progress</h2>
+          <div class="seg" role="radiogroup" aria-label="Stats range">
+            <button type="button" class="seg-btn active" data-scope="session" role="radio" aria-checked="true">Session</button>
+            <button type="button" class="seg-btn" data-scope="all" role="radio" aria-checked="false">All time</button>
+          </div>
         </div>
-        <p id="tr-why" class="fb-why"></p>
-        <div class="fb-actions-row">
-          <button id="tr-next" class="btn primary" type="button">Next Hand <span class="kbd">Space</span></button>
-        </div>
-      </div>
-      <div id="tr-fb-bars" class="freq-bars"></div>
-    </div>
 
-    <!-- Compact Recent Hands Ticker -->
-    <div class="history-strip">
-      <span class="history-strip-label">Recent</span>
-      <div id="st-history" class="history-chips"></div>
+        <dl class="rail-stats">
+          <div><dt>Hands</dt><dd id="st-hands">0</dd></div>
+          <div><dt>Best plays</dt><dd id="st-best">—</dd></div>
+          <div><dt>EV lost / hand</dt><dd id="st-ev">—</dd></div>
+          <div><dt>Streak</dt><dd><span id="st-streak">0</span><small id="st-streak-best"></small></dd></div>
+        </dl>
+
+        <div class="rail-block">
+          <h3 class="rail-h">EV lost, last 40 hands</h3>
+          <div id="st-trend" class="trend" role="img" aria-label="No hands played yet"></div>
+        </div>
+
+        <div class="rail-block">
+          <h3 class="rail-h">Leaks to drill</h3>
+          <div id="st-leaks" class="leaks"></div>
+        </div>
+
+        <div class="rail-block rail-history">
+          <div class="rail-h-row">
+            <h3 class="rail-h">History</h3>
+            <div class="hist-tools">
+              <button type="button" class="link-btn active" data-filter="all">All</button>
+              <button type="button" class="link-btn" data-filter="miss">Not best</button>
+              <button type="button" id="st-clear" class="link-btn danger">Clear</button>
+            </div>
+          </div>
+          <ol id="st-history" class="hist-list"></ol>
+        </div>
+      </aside>
     </div>
   </section>
 
@@ -183,7 +223,7 @@
       <aside class="inspect-col">
         <h2 id="ex-hand-title" class="inspect-title">AA</h2>
         <p id="ex-hand-summary" class="inspect-tip"></p>
-        <div id="ex-hand-bars" class="freq-bars"></div>
+        <div id="ex-hand-bars" class="res-rows"></div>
         <p class="chart-guide">Hover or click any square in the chart to see how often strong players take each action.</p>
       </aside>
     </div>

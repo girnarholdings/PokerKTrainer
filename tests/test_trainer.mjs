@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 const src = readFileSync(fileURLToPath(new URL("../site/trainer.js", import.meta.url)), "utf8");
 const ctx = { window: { addEventListener() {} }, performance, Math, console };
 vm.createContext(ctx);
-vm.runInContext(`${src}\n;globalThis.__t = { SPOTS, classifyHand, spotStrategy, classStrategy, gradeDecision, parseCard, eval7 };`, ctx);
-const { SPOTS, spotStrategy, classStrategy, gradeDecision, parseCard } = ctx.__t;
+vm.runInContext(`${src}\n;globalThis.__t = { SPOTS, classifyHand, spotStrategy, classStrategy, gradeDecision, parseCard, eval7, summarize, handKind, validEntry };`, ctx);
+const { SPOTS, spotStrategy, classStrategy, gradeDecision, parseCard, summarize, handKind, validEntry } = ctx.__t;
 
 let failed = 0, passed = 0;
 const check = (cond, msg) => { if (cond) passed++; else { failed++; console.log(`  FAIL: ${msg}`); } };
@@ -78,6 +78,22 @@ for (const s of SPOTS) {
     const cs = classStrategy(s, Math.min(r, c), Math.max(r, c), c > r);
     check(cs.combos > 0 || r === c, `${s.id}: class ${r},${c} has live combos`);
   }
+}
+
+// --- History stats: list is newest first.
+{
+  const e = (grade, evLoss = 0) => ({ grade, evLoss });
+  const st = summarize([e("perfect"), e("perfect"), e("mistake", 3), e("perfect"), e("perfect"), e("perfect")]);
+  check(st.n === 6 && st.best === 5, "summarize counts hands and best plays");
+  check(st.streak === 2, `current streak counts newest best plays (got ${st.streak})`);
+  check(st.maxStreak === 3, `longest streak (got ${st.maxStreak})`);
+  check(st.loss === 3, "summarize totals EV lost");
+  check(summarize([]).streak === 0 && summarize([]).n === 0, "empty history summarizes to zero");
+  check(handKind(play("sb-bb-river", "4h", "4d").hand) === "Set", "44 on the river is in the Set family");
+  check(handKind(play("btn-bb-srp", "Qh", "Jd").hand) === "Draw", "QJ gutshot with no pair is in the Draw family");
+  const ok = { t: 1, spot: "sb-bb-river", grade: "perfect", hole: ["4h", "4d"], evLoss: 0, pct: 0 };
+  check(validEntry(ok), "valid stored history entry is kept");
+  check(!validEntry({ ...ok, spot: "nope" }) && !validEntry({ ...ok, hole: ["Zz", "4d"] }) && !validEntry({ ...ok, grade: "x" }), "malformed stored entries are dropped");
 }
 
 // --- Grader tiers mirror rust/crates/pokerktrainer-core/src/grader.rs.
