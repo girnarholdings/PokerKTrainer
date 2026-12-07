@@ -3,9 +3,9 @@
 
     python make_icon.py viewer/static/favicon.svg out.ico
 
-The favicon is a rounded tile and one filled path, and that is all this draws: the tile's rect
-(width, height, rx, fill) and the path's fill and outline (M, L, H, V, C and Z, absolute or
-relative). Each size is drawn on its own, antialiased, so the 16 px icon is the favicon at 16 px
+The favicon is a rounded tile and a few paths, and that is all this draws: the tile's rect
+(width, height, rx, fill), each path's fill and outline (M, L, H, V, C and Z, absolute or
+relative), and a path's stroke when it has one (solid colour, round caps and joins). Each size is drawn on its own, antialiased, so the 16 px icon is the favicon at 16 px
 rather than a shrunk 256 px picture. Small sizes are stored as bitmaps, 256 px as PNG: the form
 every Windows tool reads (the NSIS compiler included). Standard library only, so packaging needs
 no image tools.
@@ -95,6 +95,28 @@ def rounded_rect(w, h, r, steps=16):
     return [pts]
 
 
+def stroke_pieces(polys, half, round_ends=True, steps=16):
+    """A stroke of half-width `half` along each outline, as separate shapes to draw one by one.
+
+    Each segment becomes a quad, and each vertex a disc for round caps and joins. They are drawn
+    as separate layers so overlapping pieces can never cancel out under the nonzero rule.
+    """
+    import math
+    pieces = []
+    for poly in polys:
+        for (x0, y0), (x1, y1) in zip(poly, poly[1:]):
+            length = math.hypot(x1 - x0, y1 - y0)
+            if length == 0:
+                continue
+            nx, ny = -(y1 - y0) / length * half, (x1 - x0) / length * half
+            pieces.append([[(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)]])
+        if round_ends:
+            for cx, cy in poly:
+                pieces.append([[(cx + half * math.cos(2 * math.pi * k / steps), cy + half * math.sin(2 * math.pi * k / steps))
+                                for k in range(steps)]])
+    return pieces
+
+
 def coverage(polys, size, scale):
     """Per-pixel coverage (0..1) of polygons (nonzero rule) scaled by `scale` into size x size."""
     edges = []
@@ -136,7 +158,15 @@ def render(svg, size):
     layers = [(rounded_rect(float(attr(rect, "width")), float(attr(rect, "height")), float(attr(rect, "rx", "0"))),
                color(attr(rect, "fill")))]
     for p in re.findall(r"<path\b([^>]*)>", svg):
-        layers.append((path_polygons(attr(p, "d")), color(attr(p, "fill"))))
+        polys = path_polygons(attr(p, "d"))
+        fill = attr(p, "fill")
+        if fill and fill != "none":
+            layers.append((polys, color(fill)))
+        stroke = attr(p, "stroke")
+        if stroke and stroke.startswith("#"):
+            rounded = "round" in (attr(p, "stroke-linecap", ""), attr(p, "stroke-linejoin", ""))
+            half = float(attr(p, "stroke-width", "1")) / 2
+            layers.extend((piece, color(stroke)) for piece in stroke_pieces(polys, half, rounded))
     rgba = [[(0.0, 0.0, 0.0, 0.0)] * size for _ in range(size)]   # premultiplied
     for polys, (r, g, b) in layers:
         cov = coverage(polys, size, scale)

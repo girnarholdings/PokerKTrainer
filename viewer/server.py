@@ -1996,8 +1996,10 @@ def main(argv=None):
     srv.solver = solver
     srv.library = Library(args.library)
     srv.library.install_defaults()
-    print(f"PokerKTrainer backend: solver {solver.exe!r}, library {srv.library.root!r}, "
-          f"internal http://127.0.0.1:{srv.server_port}", flush=True)
+    # The desktop launchers (packaging/macos/launcher.m, packaging/windows/launcher.cpp) and their
+    # smoke tests wait for "UI on http://" in this line and read the address after it: keep it last.
+    print(f"PokerKTrainer viewer: solver {solver.exe!r}, library {srv.library.root!r}, "
+          f"UI on http://127.0.0.1:{srv.server_port}", flush=True)
     if args.exit_with_parent is not None:
         # Started by a launcher that owns this viewer: if it dies without stopping us (a crash, a
         # force quit), nobody else will, and the port stays taken and the solvers keep running. A

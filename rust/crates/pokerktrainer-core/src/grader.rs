@@ -23,7 +23,7 @@ impl DecisionGrade {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Perfect => "Best Move",
-            Self::Good => "Acceptable",
+            Self::Good => "Close",
             Self::Inaccuracy => "Inaccuracy",
             Self::Mistake => "Mistake",
             Self::Blunder => "Blunder",
